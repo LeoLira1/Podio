@@ -1,0 +1,191 @@
+name: Testar e publicar o Pódio
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: podio-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  FLUTTER_VERSAO: 3.50.4
+
+jobs:
+  testar-api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults: { run: { working-directory: api } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: api/package-lock.json }
+      - run: npm ci
+      - run: npm test
+      - run: npx wrangler deploy --dry-run
+
+  testar-app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - &flutter
+        name: Instalar o Flutter
+        working-directory: .
+        run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSAO" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/flutter/bin/flutter" --version
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze
+      - run: flutter test
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: telas, path: app/build/telas, retention-days: 14 }
+
+  # Compila o APK (com chave de teste) e abre em um Android de verdade.
+  testar-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - *flutter
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Compilar
+        working-directory: app
+        run: |
+          flutter pub get --enforce-lockfile
+          for i in 1 2 3; do flutter build apk --release && break; [ $i = 3 ] && exit 1; sleep 30; done
+      - run: bash ferramentas/conferir_apk.sh app/build/app/outputs/flutter-apk/app-release.apk
+      - name: Ligar a aceleração do emulador
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash ferramentas/abrir_no_android.sh app/build/app/outputs/flutter-apk/app-release.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: android, path: fotos, retention-days: 14 }
+
+  segredos:
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs: { prontos: "${{ steps.ver.outputs.prontos }}" }
+    steps:
+      - uses: actions/checkout@v4
+      - id: ver
+        run: bash ferramentas/conferir_segredos.sh
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PIN_LEO: ${{ secrets.PIN_LEO }}
+          PIN_FRAN: ${{ secrets.PIN_FRAN }}
+          PIN_TV: ${{ secrets.PIN_TV }}
+          ASSINATURA_FRASE: ${{ secrets.ASSINATURA_FRASE }}
+
+  publicar-api:
+    needs: [testar-api, testar-app, testar-apk, segredos]
+    if: needs.segredos.outputs.prontos == 'sim'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: api } }
+    outputs: { url: "${{ steps.publicar.outputs.url }}" }
+    env:
+      TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+      TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: api/package-lock.json }
+      - run: npm ci
+      - name: Preparar a Cloudflare
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CONTA: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bash ../ferramentas/preparar_cloudflare.sh
+      - name: Criar as tabelas
+        run: |
+          node scripts/tabelas.mjs criar
+          node scripts/tabelas.mjs criar-teste
+      - name: Publicar a cópia de teste
+        run: |
+          node ../ferramentas/segredos_worker.mjs teste > "$RUNNER_TEMP/teste.json"
+          npx wrangler deploy --name podio-api-teste --var MODO_TESTE:1 --var PREFIXO:teste_ --secrets-file "$RUNNER_TEMP/teste.json"
+          node -e 'const s=require(process.argv[1]);for(const p of ["PIN_LEO","PIN_FRAN","PIN_TV"])console.log(`${p}=${s[p]}`)' "$RUNNER_TEMP/teste.json" >> "$GITHUB_ENV"
+      - name: Testar o caminho completo (marcar na API e conferir o que a TV recebe)
+        run: API_TESTE="https://podio-api-teste.$SUBDOMINIO.workers.dev" node scripts/caminho_completo.mjs
+      - name: Apagar os dados de teste
+        if: always() && env.SUBDOMINIO != ''
+        run: |
+          npx wrangler delete --name podio-api-teste --force || true
+          node scripts/tabelas.mjs apagar-teste
+      - name: Publicar a API
+        id: publicar
+        env:
+          PIN_LEO: ${{ secrets.PIN_LEO }}
+          PIN_FRAN: ${{ secrets.PIN_FRAN }}
+          PIN_TV: ${{ secrets.PIN_TV }}
+        run: |
+          node ../ferramentas/segredos_worker.mjs > "$RUNNER_TEMP/segredos.json"
+          npx wrangler deploy --secrets-file "$RUNNER_TEMP/segredos.json"
+          url="https://podio-api.$SUBDOMINIO.workers.dev"
+          for i in $(seq 40); do curl -fsS "$url/saude" && break; [ "$i" = 40 ] && exit 1; sleep 3; done
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+      - if: always()
+        run: rm -f "$RUNNER_TEMP"/teste.json "$RUNNER_TEMP"/segredos.json
+
+  publicar-apk:
+    needs: publicar-api
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: { contents: write }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSAO: 1.0.${{ github.run_number }}
+      PODIO_KEYSTORE: /dev/shm/podio.p12
+    steps:
+      - uses: actions/checkout@v4
+      - *flutter
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Preparar a assinatura
+        env: { ASSINATURA_FRASE: "${{ secrets.ASSINATURA_FRASE }}" }
+        run: |
+          pip install --quiet --break-system-packages cryptography==51.0.1
+          export PODIO_KEYSTORE_SENHA=$(openssl rand -hex 24)
+          echo "::add-mask::$PODIO_KEYSTORE_SENHA"
+          echo "PODIO_KEYSTORE_SENHA=$PODIO_KEYSTORE_SENHA" >> "$GITHUB_ENV"
+          echo "CERTIFICADO=$(python3 ferramentas/assinatura.py "$PODIO_KEYSTORE")" >> "$GITHUB_ENV"
+      - name: Compilar o APK
+        working-directory: app
+        run: |
+          flutter pub get --enforce-lockfile
+          for i in 1 2 3; do
+            flutter build apk --release --target-platform android-arm,android-arm64,android-x64 \
+              --build-number "${{ github.run_number }}" --build-name "$VERSAO" \
+              --dart-define=API_URL="${{ needs.publicar-api.outputs.url }}" --dart-define=VERSAO="$VERSAO" && break
+            [ $i = 3 ] && exit 1; sleep 30
+          done
+          cp build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/podio.apk"
+      - name: Conferir o APK
+        run: bash ferramentas/conferir_apk.sh "$RUNNER_TEMP/podio.apk"
+      - name: Publicar em Releases
+        run: |
+          gh release create "v$VERSAO" "$RUNNER_TEMP/podio.apk" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Pódio $VERSAO" --notes "Um APK só para os celulares e a TV. Baixe o arquivo podio.apk." --latest
+      - if: always()
+        run: rm -f "$PODIO_KEYSTORE"

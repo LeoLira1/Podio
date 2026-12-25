@@ -1,0 +1,74 @@
+// Teste do caminho completo, com Cloudflare e Turso de verdade: o celular marca,
+// a TV pergunta e recebe. Usa uma cópia de teste da API, com tabelas "teste_".
+import assert from 'node:assert/strict';
+
+const api = process.env.API_TESTE;
+const PIN = { leo: process.env.PIN_LEO, fran: process.env.PIN_FRAN, tv: process.env.PIN_TV };
+const SEG = Date.parse('2027-03-08T12:00:00-03:00');
+const DIA = 86400000;
+
+async function pedir(metodo, rota, { chave, corpo, agora = SEG } = {}) {
+  const r = await fetch(api + rota, {
+    method: metodo,
+    headers: { 'content-type': 'application/json', 'x-agora': String(agora), ...(chave ? { authorization: `Bearer ${chave}` } : {}) },
+    body: corpo && JSON.stringify(corpo),
+  });
+  const t = await r.text();
+  try { return { status: r.status, ...JSON.parse(t) }; } catch { return { status: r.status || 0 }; }
+}
+
+// Um endereço novo da Cloudflare demora um pouco para responder.
+for (let i = 0; ; i++) {
+  const r = await pedir('GET', '/saude').catch(() => ({}));
+  if (r.ok) break;
+  if (i === 40) throw new Error(`A API de teste não respondeu (status ${r.status}).`);
+  await new Promise((f) => setTimeout(f, 3000));
+}
+
+const chave = {};
+for (const quem of ['leo', 'fran', 'tv']) {
+  const r = await pedir('POST', '/entrar', { corpo: { quem, pin: PIN[quem] } });
+  assert.equal(r.status, 200, `entrar como ${quem}`);
+  chave[quem] = r.chave;
+}
+const tv = async (agora) => (await pedir('GET', '/estado', { chave: chave.tv, agora })).estado;
+const lugar = (e, id) => e.podio.find((p) => p.id === id);
+
+let r = await pedir('POST', '/dias', { chave: chave.leo, corpo: { tipo: 'treino' } });
+assert.equal(r.status, 200);
+let e = await tv(SEG);
+assert.equal(lugar(e, 'leo').pontos, 10);
+assert.equal(e.dias.leo[0], 'treino');
+console.log('ok: o celular do Leo marcou e a TV recebeu +10');
+
+r = await pedir('POST', '/dias', { chave: chave.leo, corpo: { tipo: 'treino' } });
+assert.equal(r.ja_marcado, true);
+assert.equal(lugar(await tv(SEG), 'leo').pontos, 10);
+console.log('ok: marcar de novo não contou duas vezes');
+
+r = await pedir('POST', '/dias', { chave: chave.leo, corpo: { pessoa: 'fran', tipo: 'treino' } });
+assert.equal(r.status, 403);
+console.log('ok: o celular do Leo não altera os dados da Fran');
+
+e = await tv(SEG + DIA);
+assert.equal(lugar(e, 'fran').faltas, 1);
+assert.equal(lugar(e, 'sofa').pontos, 10);
+assert.equal(e.manchete.falta, true);
+console.log('ok: virou o dia, a falta da Fran apareceu na TV e o Sofá subiu');
+
+r = await pedir('POST', '/desafios', { chave: chave.leo, corpo: { desafiado: 'fran', desafio: 'd1', prenda: 'p1' }, agora: SEG + DIA });
+assert.equal(r.status, 200);
+assert.match((await tv(SEG + DIA)).botao.texto, /^Fran: treinar amanhã ou lavar a louça$/);
+await pedir('POST', '/dias', { chave: chave.fran, corpo: { tipo: 'treino' }, agora: SEG + DIA });
+await pedir('POST', '/dias', { chave: chave.tv, corpo: { pessoa: 'fran', tipo: 'treino' }, agora: SEG + 2 * DIA });
+e = await tv(SEG + 2 * DIA);
+assert.equal(e.desafios[0].situacao, 'cumprido');
+assert.equal(lugar(e, 'fran').pontos, 30);
+console.log('ok: desafio lançado no celular, cumprido pela TV e pontos devolvidos');
+
+r = await pedir('GET', '/estado', { chave: chave.tv, agora: SEG + 7 * DIA });
+assert.equal(r.estado.titulos.semanas.length, 1);
+console.log('ok: semana fechada com título guardado');
+for (let i = 0; i < 5; i++) r = await pedir('POST', '/entrar', { corpo: { quem: 'leo', pin: PIN.leo === '000000' ? '111111' : '000000' } });
+assert.equal(r.status, 429);
+console.log('ok: cinco PINs errados bloqueiam');

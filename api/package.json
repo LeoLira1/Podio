@@ -1,0 +1,11 @@
+{
+  "name": "podio-api",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --no-warnings"
+  },
+  "devDependencies": {
+    "wrangler": "4.177.0"
+  }
+}

@@ -1,0 +1,9 @@
+# Nenhum segredo fica aqui. O GitHub Actions entrega os segredos na publicação.
+name = "podio-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = false

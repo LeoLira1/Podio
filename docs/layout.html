@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Pódio - layout aprovado</title>
+<style>
+body{margin:0;background:#14161c;font-family:"Open Sans",Roboto,Arial,sans-serif;line-height:1.4}
+.tv{box-sizing:border-box;width:360px;margin:0 auto;background:#14161c;padding:12px;color:#f1f1f1}
+.manchete{background:#A32D2D;color:#fff;border-radius:8px;padding:10px;text-align:center;font-size:18px;font-weight:500}
+.podio{display:block;width:100%}
+.g{display:grid;grid-template-columns:44px repeat(7,minmax(0,1fr));gap:4px;align-items:center;text-align:center;font-size:12px;margin-top:4px}
+.dias{color:#d1d1d1;margin-top:12px}
+.g b{font-weight:500;font-size:14px;text-align:left}
+.g i{border-radius:6px;height:36px;display:flex;align-items:center;justify-content:center;background:#343844;color:#b3b3b3}
+.g svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.g .f{background:#E24B4A;color:#fff}
+.g .f svg{width:28px;height:28px}
+.g .v{background:#085041;color:#9FE1CB}
+.mes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.k{border-radius:8px;padding:8px;text-align:center;font-size:13px;background:#343844}
+.k div{font-size:36px;font-weight:500;line-height:1.1}
+.k.pior{background:#791F1F;color:#FCEBEB}
+.botao{background:#FAC775;color:#412402;border-radius:8px;padding:12px;text-align:center;font-size:15px;font-weight:500;margin-top:12px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+<symbol id="ok" viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="M18 6l-12 12M6 6l12 12"/></symbol>
+<symbol id="futuro" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/></symbol>
+<symbol id="lua" viewBox="0 0 24 24"><path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z"/></symbol>
+</svg>
+<div class="tv">
+<div class="manchete">Leo faltou 3 vezes e o sofá passou!</div>
+<svg class="podio" viewBox="0 20 340 275">
+<rect x="120" y="150" width="100" height="145" rx="4" fill="#FAC775"/>
+<rect x="12" y="200" width="100" height="95" rx="4" fill="#B3B3B3"/>
+<rect x="228" y="228" width="100" height="67" rx="4" fill="#791F1F"/>
+<g id="fran" transform="translate(128,64)"><circle cx="42" cy="42" r="40" fill="#712B13"/><path d="M22 34Q22 13 42 13Q62 13 62 34V58H22Z" fill="#4A1B0C"/><path d="M16 76Q18 57 42 57Q66 57 68 76Q42 90 16 76Z" fill="#F0997B"/><rect x="36" y="46" width="12" height="14" fill="#D9A27C"/><circle cx="42" cy="36" r="16" fill="#E8B48E"/><path d="M26 34Q28 19 44 19Q57 20 58 34Q48 32 43 25Q37 32 26 34Z" fill="#4A1B0C"/><circle cx="36" cy="37" r="2" fill="#2C2C2C"/><circle cx="48" cy="37" r="2" fill="#2C2C2C"/><path d="M34 42Q42 52 50 42Z" fill="#fff" stroke="#2C2C2C"/></g>
+<path id="coroa" d="M150 60L146 34L159 46L170 28L181 46L194 34L190 60Z" fill="#EF9F27"/>
+<g id="sofa"><rect x="28" y="146" width="68" height="34" rx="10" fill="#7F77DD"/><rect x="18" y="162" width="16" height="30" rx="7" fill="#534AB7"/><rect x="90" y="162" width="16" height="30" rx="7" fill="#534AB7"/><rect x="32" y="170" width="60" height="20" rx="4" fill="#AFA9EC"/><rect x="26" y="191" width="6" height="9" fill="#878787"/><rect x="92" y="191" width="6" height="9" fill="#878787"/><circle cx="53" cy="160" r="2.5" fill="#26215C"/><circle cx="71" cy="160" r="2.5" fill="#26215C"/><path d="M53 166Q62 174 71 166" fill="none" stroke="#26215C" stroke-width="2"/></g>
+<g id="leo" transform="translate(236,142)"><circle cx="42" cy="42" r="40" fill="#444444"/><path d="M16 76Q18 56 42 56Q66 56 68 76Q42 90 16 76Z" fill="#878787"/><rect x="35" y="46" width="14" height="14" fill="#A9927F"/><circle cx="42" cy="35" r="17" fill="#C2AA96"/><path d="M25 33Q24 15 42 15Q60 15 59 33Q52 24 42 25Q32 24 25 33Z" fill="#2C2C2C"/><path d="M32 36Q36 39 39 36M45 36Q48 39 52 36" fill="none" stroke="#2C2C2C" stroke-width="2"/><circle cx="42" cy="44" r="2.5" fill="#2C2C2C"/></g>
+<g id="faltas" stroke="#E24B4A" stroke-width="7" stroke-linecap="round"><path d="M236 108L254 126M254 108L236 126M269 108L287 126M287 108L269 126M302 108L320 126M320 108L302 126"/></g>
+<g text-anchor="middle" fill="#412402"><text x="170" y="192" font-size="30" font-weight="500">1º</text><text x="170" y="222" font-size="18" font-weight="500">Fran</text><text x="170" y="246" font-size="14">68 pts</text></g>
+<g text-anchor="middle" fill="#2C2C2C"><text x="62" y="230" font-size="24" font-weight="500">2º</text><text x="62" y="254" font-size="18" font-weight="500">Sofá</text><text x="62" y="276" font-size="14">30 pts</text></g>
+<g text-anchor="middle" fill="#ffffff"><text x="278" y="256" font-size="18" font-weight="500">3º Leo</text><text x="278" y="279" font-size="14">20 pts</text></g>
+</svg>
+<div class="g dias"><span></span><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span><span>Dom</span></div>
+<div class="g"><b>Leo</b><i class="v"><svg><use href="#ok"/></svg></i><i class="v"><svg><use href="#ok"/></svg></i><i class="f"><svg><use href="#x"/></svg></i><i class="f"><svg><use href="#x"/></svg></i><i class="f"><svg><use href="#x"/></svg></i><i><svg><use href="#futuro"/></svg></i><i><svg><use href="#lua"/></svg></i></div>
+<div class="g"><b>Fran</b><i class="v"><svg><use href="#ok"/></svg></i><i class="v"><svg><use href="#ok"/></svg></i><i class="v"><svg><use href="#ok"/></svg></i><i class="v"><svg><use href="#ok"/></svg></i><i class="v"><svg><use href="#ok"/></svg></i><i><svg><use href="#futuro"/></svg></i><i><svg><use href="#lua"/></svg></i></div>
+<div class="mes"><div class="k pior"><div>9</div>faltas do Leo no mês</div><div class="k"><div>2</div>faltas da Fran no mês</div></div>
+<div class="botao">Fran, desafie o Leo a levantar</div>
+</div>
+</body>
+</html>
