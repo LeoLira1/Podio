@@ -4,6 +4,14 @@ Desafio de academia entre o Leo, a Fran e o Sofá. Um APK só para os celulares 
 
 **Baixar:** [última versão do podio.apk](https://github.com/LeoLira1/Podio/releases/latest/download/podio.apk)
 
+## Instalar
+
+- **Celular:** abra o link acima no Chrome, baixe e toque no arquivo. Se o Android pedir, permita
+  "instalar apps desconhecidos" para o Chrome.
+- **Google TV:** instale o app "Downloader" pela Play Store da TV, permita que ele instale apps
+  desconhecidos e abra o link do APK nele.
+- **Atualizar:** instale a versão nova por cima. Não precisa desinstalar nem digitar o PIN de novo.
+
 ## Como funciona
 
 App Flutter (`app/`) → API na Cloudflare (`api/`) → banco Turso `podio`.
