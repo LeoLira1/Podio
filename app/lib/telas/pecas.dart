@@ -69,7 +69,11 @@ class _BotaoState extends State<Botao> {
       autofocus: widget.autofoco,
       onShowFocusHighlight: (v) => setState(() => _foco = v),
       onFocusChange: (v) {
-        if (v) Scrollable.ensureVisible(context, alignment: 0.5, duration: const Duration(milliseconds: 150));
+        if (!v) return;
+        // O foco inicial chega antes de a tela ser medida: rola só depois.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) Scrollable.ensureVisible(context, alignment: 0.5, duration: const Duration(milliseconds: 150));
+        });
       },
       actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.aoTocar?.call())},
       child: GestureDetector(

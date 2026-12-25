@@ -12,7 +12,8 @@ vivo() { adb shell pidof $app > /dev/null || { adb logcat -d -s AndroidRuntime f
 adb shell wm size 1080x2340; adb shell wm density 420
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $app/.MainActivity
 sleep 15; vivo celular; foto celular_1_quem
-adb shell input tap 540 2140; sleep 4; foto celular_2_demo
+adb shell input tap 540 2225; sleep 3; foto celular_2_demo
+adb shell input tap 270 1700; sleep 7; foto celular_3_podio
 vivo "celular em demonstração"
 adb shell am force-stop $app
 
@@ -20,7 +21,7 @@ adb shell wm size 1920x1080; adb shell wm density 320
 sleep 3
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LEANBACK_LAUNCHER -n $app/.MainActivity
 sleep 12; vivo TV; foto tv_1_pin
-for i in 1 2 3 4; do adb shell input keyevent DPAD_DOWN; sleep 0.5; done
+for i in 1 2 3 4 5; do adb shell input keyevent DPAD_DOWN; sleep 0.5; done
 foto tv_2_foco
 adb shell input keyevent DPAD_CENTER; sleep 9; foto tv_3_podio
 adb shell input keyevent DPAD_DOWN; sleep 2; foto tv_4_quem
