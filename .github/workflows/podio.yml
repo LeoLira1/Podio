@@ -131,8 +131,8 @@ jobs:
       - name: Apagar os dados de teste
         if: always() && env.SUBDOMINIO != ''
         run: |
-          npx wrangler delete --name podio-api-teste --force || true
           node scripts/tabelas.mjs apagar-teste
+          npx wrangler delete podio-api-teste --force
       - name: Publicar a API
         id: publicar
         env:
