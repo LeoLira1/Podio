@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/widgets.dart';
 
 // Parte fixa da Escalada (docs/escalada.html), em 960 x 540, nas mesmas
@@ -127,18 +128,25 @@ class Cenario {
   late final List<Nuvem> nuvens;
   late final List<(double, double, double, double)> estrelas, flocos;
 
-  /// A montanha pronta em imagem: desenhada uma vez e reaproveitada em todo quadro.
+  static const arquivo = 'assets/imagens/montanha.png';
+
+  /// A montanha pronta em imagem, reaproveitada em todo quadro. Vem no APK, para
+  /// a TV não ter de desenhar; um teste confere se é igual a [desenhar].
   ui.Image? imagem;
   Future<void>? _preparo;
   Future<void> preparar() => _preparo ??= () async {
+    final dados = await rootBundle.load(arquivo);
+    final codec = await ui.instantiateImageCodec(dados.buffer.asUint8List(dados.offsetInBytes, dados.lengthInBytes));
+    imagem = (await codec.getNextFrame()).image;
+  }();
+
+  Future<ui.Image> desenhar() {
     final g = ui.PictureRecorder();
     Canvas(g)
       ..scale(2)
       ..drawPicture(montanha);
-    final p = g.endRecording();
-    imagem = await p.toImage(larguraCena.toInt() * 2, alturaCena.toInt() * 2);
-    p.dispose();
-  }();
+    return g.endRecording().toImage(larguraCena.toInt() * 2, alturaCena.toInt() * 2);
+  }
 
   Path _serra(double b, double a, int n) {
     final p = [(-80.0, 560.0)];

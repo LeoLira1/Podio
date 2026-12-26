@@ -4,7 +4,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.SoundPool
+import android.os.Build
 import android.os.Bundle
+import android.view.View
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -22,6 +24,10 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
         // Na TV, a tela não apaga enquanto o app estiver aberto.
         if (ehTv) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // O app desenha o próprio foco; sem isto o Android põe um contorno na tela toda.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            findViewById<View>(FLUTTER_VIEW_ID)?.defaultFocusHighlightEnabled = false
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

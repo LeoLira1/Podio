@@ -33,6 +33,7 @@ Future<void> salvar(ui.Image i, String nome) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   testWidgets('versão da TV ocupa 1920 x 1080', (tester) async {
     await tester.runAsync(() async {
       final i = await pintar(PintorPodio(estadoDemo(), medidas: medidasTv), 2);
@@ -83,6 +84,16 @@ void main() {
         }), lessThan(0.01));
       }
     });
+  });
+
+  // Se o desenho da montanha mudar: GERAR=1 flutter test test/layout_test.dart
+  test('montanha que vai no APK é a mesma do desenho', () async {
+    final desenho = await Cenario.unico.desenhar();
+    if (Platform.environment['GERAR'] == '1') {
+      await File(Cenario.arquivo).writeAsBytes((await desenho.toByteData(format: ui.ImageByteFormat.png))!.buffer.asUint8List());
+    }
+    final codec = await ui.instantiateImageCodec(await File(Cenario.arquivo).readAsBytes());
+    expect(await _pixels((await codec.getNextFrame()).image), await _pixels(desenho));
   });
 
   /// As mesmas cenas do modelo aprovado, com o mesmo sorteio.
