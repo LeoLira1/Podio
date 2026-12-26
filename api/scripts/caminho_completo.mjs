@@ -7,7 +7,18 @@ const PIN = { leo: process.env.PIN_LEO, fran: process.env.PIN_FRAN, tv: process.
 const SEG = Date.parse('2027-03-08T12:00:00-03:00');
 const DIA = 86400000;
 
-async function pedir(metodo, rota, { chave, corpo, agora = SEG } = {}) {
+/** Leitura que cai por falha da rede ou do servidor é repetida, sempre avisando. */
+async function pedir(metodo, rota, opcoes) {
+  for (let i = 0; ; i++) {
+    const r = await umaVez(metodo, rota, opcoes);
+    if (r.status > 0 && r.status < 500 || rota === '/saude') return r;
+    console.log(`aviso: ${metodo} ${rota} respondeu ${r.status} (${r.erro ?? 'sem texto'})`);
+    if (metodo !== 'GET' || i === 2) return r;
+    await new Promise((f) => setTimeout(f, 2000));
+  }
+}
+
+async function umaVez(metodo, rota, { chave, corpo, agora = SEG } = {}) {
   const r = await fetch(api + rota, {
     method: metodo,
     headers: { 'content-type': 'application/json', 'x-agora': String(agora), ...(chave ? { authorization: `Bearer ${chave}` } : {}) },
