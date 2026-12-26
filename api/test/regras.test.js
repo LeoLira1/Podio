@@ -50,6 +50,14 @@ test('calendário e pódio contam as mesmas faltas, todo dia, nos dois modos', (
   }
 });
 
+test('preguiça marcada em dia anterior ao primeiro login conta como falta', () => {
+  const dias = S.slice(1, 5).map((d) => reg('leo', d, 'preguica'));
+  const e = calc(as(S[4], '22:00'), dias, { login: S[4] });
+  assert.deepEqual([de(e, 'leo').faltas, de(e, 'fran').faltas, de(e, 'sofa').pontos], [3, 0, 30]);
+  assert.deepEqual(e.estado.dias.leo.slice(0, 5), ['futuro', 'falta', 'falta', 'falta', 'preguica']);
+  assert.deepEqual(cal('2027-03', as(S[4], '22:00'), dias, { login: S[4] }).faltas, e.estado.mes);
+});
+
 test('com os dois velhinhos a manchete é sempre a mesma', () => {
   assert.equal(calc(as(S[2])).estado.manchete.texto === F.VELHINHOS, false);
   for (const d of [S[3], S[5], S[6]]) assert.equal(calc(as(d)).estado.manchete.texto, 'O sofá venceu os dois velhinhos!');

@@ -25,10 +25,13 @@ export function criarJogo({ pessoas, dias, desafios, configuracoes }, hoje) {
   /** Preguiça é uma falta confessada: fica registrada, mas não justifica o dia. */
   const resolvido = (p, d) => registro[p].has(d) && registro[p].get(d).tipo !== 'preguica';
 
-  /** Dias de segunda a sábado que já acabaram sem treino nem justificativa. */
+  /**
+   * Dias de segunda a sábado que já acabaram sem treino nem justificativa. Antes
+   * do primeiro login, dia sem marcação não conta, mas preguiça confessada conta.
+   */
   const diasVazios = (p, segunda) =>
     intervalo(segunda, somar(segunda, 5)).filter(
-      (d) => d < hoje && inicio[p] && d >= inicio[p] && !resolvido(p, d));
+      (d) => d < hoje && !resolvido(p, d) && (registro[p].has(d) || (inicio[p] && d >= inicio[p])));
 
   /**
    * No modo meta, a semana tem (6 - meta) folgas. Acabadas as folgas, a meta não
