@@ -11,7 +11,8 @@ const DIA = 86400000;
 async function ambiente(env = {}) {
   const { buscar, db } = tursoFalso();
   const base = { TURSO_DATABASE_URL: 'libsql://podio-teste.turso.io', TURSO_AUTH_TOKEN: 't', PIN_LEO: '111111', PIN_FRAN: '222222', PIN_TV: '333333', MODO_TESTE: '1', ...env };
-  await criarTabelas(abrirBanco({ url: base.TURSO_DATABASE_URL, token: 't', prefixo: base.PREFIXO ?? '', buscar }));
+  const banco = abrirBanco({ url: base.TURSO_DATABASE_URL, token: 't', prefixo: base.PREFIXO ?? '', buscar });
+  await criarTabelas(banco);
   const pedir = async (metodo, rota, { corpo, chave, agora = SEG } = {}) => {
     const r = await tratar(new Request(`https://api${rota}`, {
       method: metodo, body: corpo && JSON.stringify(corpo),
@@ -20,7 +21,7 @@ async function ambiente(env = {}) {
     return { status: r.status, ...(await r.json()) };
   };
   const entrar = async (quem, agora = SEG) => (await pedir('POST', '/entrar', { corpo: { quem, pin: { leo: '111111', fran: '222222', tv: '333333' }[quem] }, agora })).chave;
-  return { pedir, entrar, db };
+  return { pedir, entrar, db, banco };
 }
 
 test('sem entrar, ninguém vê nem muda nada', async () => {
@@ -110,7 +111,7 @@ test('datas: futuro e mais de 7 dias recusados; marcação sem internet guarda a
   const r = await marcar({ data: '2027-03-09', atrasada: true, marcado_em: SEG + DIA });
   assert.equal(r.status, 200);
   assert.equal(r.estado.mes.leo, antes - 1);
-  assert.equal(r.estado.titulos.semanas[0].sofa, 40); // sobraram 4 faltas: seg, qua, sex e sáb
+  assert.equal(r.estado.titulos.semanas[0].sofa, 30); // sobraram 3 faltas: seg, qua e sex
 });
 
 test('desafio completo, do celular da Fran até o Leo cumprir', async () => {
@@ -137,7 +138,7 @@ test('títulos são gravados uma vez e corrigidos se um dia mudar', async () => 
   await pedir('GET', '/estado', { chave, agora });
   assert.equal(db.prepare('SELECT campeao FROM titulos').get().campeao, 'sofa');
   for (let i = 1; i < 6; i++) await pedir('POST', '/dias', { chave, agora, corpo: { tipo: 'treino', corrigir: true, data: `2027-03-${String(8 + i).padStart(2, '0')}` } });
-  assert.deepEqual({ ...db.prepare('SELECT campeao, leo FROM titulos').get() }, { campeao: 'leo', leo: 50 });
+  assert.deepEqual({ ...db.prepare('SELECT campeao, leo FROM titulos').get() }, { campeao: 'leo', leo: 40 });
 });
 
 test('calendário: os números batem com o pódio e o desafio aparece no dia', async () => {
@@ -168,6 +169,47 @@ test('listas e configurações', async () => {
   assert.equal((await pedir('POST', '/opcoes', { chave, corpo: { tipo: 'prenda', texto: 'x'.repeat(31) } })).status, 400);
   r = await pedir('PUT', '/configuracoes', { chave, corpo: { modo: 'meta', meta: 4 } });
   assert.deepEqual(r.estado.regra, { modo: 'meta', meta: 4 });
+  assert.equal((await pedir('PUT', '/configuracoes', { chave, corpo: { modo: 'meta', meta: 6 } })).status, 400);
+});
+
+test('a partir de 28/12/2026 vale "todo dia"; publicar de novo não desfaz a escolha', async () => {
+  const { pedir, entrar, db, banco } = await ambiente();
+  const seg = Date.parse('2026-12-28T12:00:00-03:00');
+  const antes = seg - 3 * DIA;
+  const chave = await entrar('tv', antes);
+  const regra = async (agora) => (await pedir('GET', '/estado', { chave, agora })).estado.regra.modo;
+  await pedir('PUT', '/configuracoes', { chave, corpo: { modo: 'meta', meta: 5 }, agora: antes });
+  assert.deepEqual([await regra(antes), await regra(seg)], ['meta', 'diario']);
+  await pedir('PUT', '/configuracoes', { chave, corpo: { modo: 'meta', meta: 5 }, agora: seg });
+  await criarTabelas(banco);
+  assert.equal(await regra(seg), 'meta');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM configuracoes').get().n, 2);
+});
+
+test('no fim de semana não dá para desafiar para hoje, e "amanhã" vira "na segunda"', async () => {
+  const { pedir, entrar, db } = await ambiente();
+  await entrar('leo');
+  const [fran] = [await entrar('fran')];
+  const agora = SEG + 5 * DIA;
+  const { estado } = await pedir('GET', '/estado', { chave: fran, agora });
+  const hoje = estado.opcoes.desafio.filter((o) => !o.agora);
+  assert.deepEqual(hoje.map((o) => o.dias), [0]);
+  assert.ok(estado.opcoes.desafio.some((o) => o.mostrar === 'treinar na segunda'));
+  const desafiar = (desafio) => pedir('POST', '/desafios', { chave: fran, corpo: { desafiado: 'leo', desafio, prenda: 'p1' }, agora });
+  assert.equal((await desafiar(hoje[0].id)).status, 409);
+  const r = await desafiar('d1');
+  assert.deepEqual([r.estado.desafios[0].prazo, r.estado.botao.texto], ['2027-03-15', 'Leo: treinar na segunda ou lavar a louça']);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM desafios').get().n, 1);
+});
+
+test('semana empatada grava um título para os dois', async () => {
+  const { pedir, entrar, db } = await ambiente();
+  await entrar('leo'); await entrar('fran');
+  const tv = await entrar('tv');
+  for (const pessoa of ['leo', 'fran']) for (let i = 0; i < 5; i++) await pedir('POST', '/dias', { chave: tv, corpo: { pessoa, tipo: 'treino' }, agora: SEG + i * DIA });
+  const { estado } = await pedir('GET', '/estado', { chave: tv, agora: SEG + 7 * DIA });
+  assert.deepEqual(estado.titulos.contagem, { leo: 1, fran: 1, sofa: 0 });
+  assert.equal(db.prepare('SELECT campeao FROM titulos').get().campeao, 'empate');
 });
 
 test('a hora inventada só funciona em modo de teste', async () => {

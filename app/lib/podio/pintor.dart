@@ -72,7 +72,8 @@ const medidasTv = Medidas(
   quebrarBotao: 372,
 );
 
-/// Centro e topo do degrau de cada colocação, nas coordenadas do SVG.
+/// Centro (pela posição) e topo e cores (pela colocação) do degrau, nas
+/// coordenadas do SVG. No empate, dois degraus têm a mesma altura.
 const _centro = [170.0, 62.0, 278.0];
 const _topo = [150.0, 200.0, 228.0];
 const _corDegrau = [Color(0xFFFAC775), Color(0xFFB3B3B3), Color(0xFFD9A27C)];
@@ -88,14 +89,14 @@ class Mudanca {
       if (depois.lugar(p).faltas > (mesmaSemana ? antes.lugar(p).faltas : 0)) {
         faltou.add(p);
       }
-      int treinos(Estado e) => e.dias(p).where((d) => d == 'treino').length;
+      int treinos(Estado e) => e.dias(p).where((d) => d == 'treino' || d == 'bonus').length;
       final (velhoAntes, velho) = (antes.velhinho(p), depois.velhinho(p));
       if (velho && !velhoAntes) envelheceu.add(p);
       if (velhoAntes && !velho) rejuvenesceu.add(p);
       if (treinos(depois) > (mesmaSemana ? treinos(antes) : 0)) treinou.add(p);
     }
     trocou = List.generate(3, (i) => i)
-        .any((i) => antes.podio[i].id != depois.podio[i].id);
+        .any((i) => antes.podio[i].id != depois.podio[i].id || antes.podio[i].colocacao != depois.podio[i].colocacao);
   }
 
   final Estado antes, depois;
@@ -174,9 +175,11 @@ class PintorPodio extends CustomPainter {
         p.id: () {
           final b = p.posicao - 1;
           final a = m == null ? b : m.antes.lugar(p.id).posicao - 1;
-          var topo = _topo[a] + (_topo[b] - _topo[a]) * anda;
+          final cb = p.colocacao - 1;
+          final ca = m == null ? cb : m.antes.lugar(p.id).colocacao - 1;
+          var topo = _topo[ca] + (_topo[cb] - _topo[ca]) * anda;
           var pulo = 0.0;
-          if (m != null && a == b) {
+          if (m != null && a == b && ca == cb) {
             // Sem trocar de lugar, o degrau cede e volta à altura aprovada.
             final onda = math.sin(math.pi * anda);
             if (m.faltou.contains(p.id)) topo += 16 * onda;
@@ -200,7 +203,7 @@ class PintorPodio extends CustomPainter {
             tremor = 4 * math.sin(u * math.pi * 14) * (0.4 + 0.6 * u);
           }
           return _Ator(
-            p.id, a, b, anda,
+            p.id, a, b, ca, cb, anda,
             _centro[a] + (_centro[b] - _centro[a]) * anda,
             topo, pulo, tremor,
           );
@@ -234,12 +237,16 @@ class PintorPodio extends CustomPainter {
       return Offset(a.cx - 170, a.topo - 150 + a.pulo + (id == 'sofa' ? 32 : 0));
     }
 
-    final para = coroa(estado.podio.first.id);
-    final onde = m == null ? para : Offset.lerp(coroa(m.antes.podio.first.id), para, anda)!;
-    canvas.save();
-    canvas.translate(onde.dx, onde.dy);
-    desenharCoroa(canvas);
-    canvas.restore();
+    // Uma coroa para cada primeiro lugar. No caminho, ela se divide ou se junta.
+    List<String> primeiros(Estado e) => [for (final p in e.podio) if (p.colocacao == 1) p.id];
+    final para = primeiros(estado), de = m == null ? para : primeiros(m.antes);
+    for (var i = 0; i < math.max(de.length, para.length); i++) {
+      final onde = Offset.lerp(coroa(de[math.min(i, de.length - 1)]), coroa(para[math.min(i, para.length - 1)]), anda)!;
+      canvas.save();
+      canvas.translate(onde.dx, onde.dy);
+      desenharCoroa(canvas);
+      canvas.restore();
+    }
 
     for (final id in ['leo', 'fran']) {
       _faltas(canvas, atores[id]!, m);
@@ -250,14 +257,14 @@ class PintorPodio extends CustomPainter {
     Color cor(Estado e, int pos) =>
         a.id != 'sofa' && e.lugar(a.id).faltas >= 3 ? _vermelhoEscuro : _corDegrau[pos];
     final antes = mudanca?.antes ?? estado;
-    final fundo = Color.lerp(cor(_parado ? estado : antes, a.de), cor(estado, a.para), a.anda)!;
+    final fundo = Color.lerp(cor(_parado ? estado : antes, a.corDe), cor(estado, a.corPara), a.anda)!;
     canvas.drawRRect(
       RRect.fromLTRBR(a.cx - 50, a.topo, a.cx + 50, 295, const Radius.circular(4)),
       Paint()..color = fundo,
     );
     final e = _textos;
     final p = e.lugar(a.id);
-    final pos = p.posicao - 1;
+    final pos = p.colocacao - 1;
     final tinta = cor(e, pos) == _vermelhoEscuro ? _branco : _corTexto[pos];
     final dy = a.topo;
     final pts = '${p.pontos} pts';
@@ -277,7 +284,11 @@ class PintorPodio extends CustomPainter {
   }
 
   /// Lugar de cada X em relação ao centro e ao topo do degrau.
-  static Offset _lugarX(int posicao, int i, int total) {
+  static Offset _lugarX(int posicao, int i, int total, Estado e) {
+    if (e.podio[1].colocacao == 1 && posicao < 2) {
+      // Dois primeiros lado a lado: os X ficam para fora, longe da outra coroa.
+      return Offset(posicao == 0 ? 43 : -43, -103 + 27.0 * i);
+    }
     if (posicao == 0) {
       // Em cima do 1º fica a coroa; os X vão para os lados dela.
       return Offset((i.isEven ? 1 : -1) * (43.0 + 32 * (i ~/ 2)), -103);
@@ -292,7 +303,7 @@ class PintorPodio extends CustomPainter {
     final antigas = m == null ? total : (m.faltou.contains(a.id) ? _antes(m, a.id) : total);
     for (var i = 0; i < total; i++) {
       final onde = Offset.lerp(
-        _lugarX(a.de, i, total), _lugarX(a.para, i, total), a.anda)!;
+        _lugarX(a.de, i, total, m?.antes ?? estado), _lugarX(a.para, i, total, estado), a.anda)!;
       var dy = 0.0, opacidade = 1.0, escala = 1.0;
       if (i >= antigas) {
         final u = _fase(t, 0, instanteImpacto);
@@ -331,6 +342,7 @@ class PintorPodio extends CustomPainter {
         final (fundo, cor, lado) = switch (dias[i]) {
           'treino' => (const Color(0xFF085041), const Color(0xFF9FE1CB), 1.0),
           'falta' => (const Color(0xFFE24B4A), _branco, 1.4),
+          'bonus' => (const Color(0xFF633806), const Color(0xFFFAC775), 1.0),
           _ => (const Color(0xFF343844), const Color(0xFFB3B3B3), 1.0),
         };
         pintarCaixa(canvas, r, fundo, m.raio * 0.75);
@@ -396,6 +408,13 @@ class PintorPodio extends CustomPainter {
     maxLines: 1,
   )..layout();
 
+  static double largura(String texto, double tamanho, FontWeight peso) {
+    final p = _medir(texto, tamanho, peso, _branco);
+    final w = p.width;
+    p.dispose();
+    return w;
+  }
+
   /// Centraliza a caixa da fonte no ponto, como o navegador faz com line-height.
   static void escrever(
     Canvas c, String texto, Offset centro, double tamanho, Color cor, {
@@ -427,9 +446,9 @@ class PintorPodio extends CustomPainter {
 }
 
 class _Ator {
-  _Ator(this.id, this.de, this.para, this.anda, this.cx, this.topo, this.pulo, this.tremor);
+  _Ator(this.id, this.de, this.para, this.corDe, this.corPara, this.anda, this.cx, this.topo, this.pulo, this.tremor);
 
   final String id;
-  final int de, para;
+  final int de, para, corDe, corPara;
   final double anda, cx, topo, pulo, tremor;
 }

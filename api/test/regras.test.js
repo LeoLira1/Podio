@@ -28,13 +28,13 @@ test('calendário: meses de 28 a 31 dias e virada de ano', () => {
   // A semana de 28/12 a 03/01 fica dividida entre os dois anos.
   const o = { login: '2026-12-28' };
   const [dez, jan] = ['2026-12', '2027-01'].map((m) => cal(m, as('2027-01-04'), [], o));
-  assert.deepEqual([dez.faltas.leo, jan.faltas.leo, jan.primeiro, jan.atual], [4, 2, '2026-12', '2027-01']);
+  assert.deepEqual([dez.faltas.leo, jan.faltas.leo, jan.primeiro, jan.atual], [4, 1, '2026-12', '2027-01']);
 });
 
-test('calendário: futuro, hoje sem marcação e antes do primeiro uso ficam abertos', () => {
+test('calendário: futuro, hoje sem marcação e antes do primeiro uso ficam abertos; fim de semana é descanso', () => {
   const c = cal('2027-03', as(S[2]), [reg('leo', S[1], 'doente')]);
   const de = (d) => c.dias[Number(d.slice(8)) - 1].leo;
-  assert.deepEqual(['2027-03-07', S[0], S[1], S[2], S[3], S[6]].map(de), ['futuro', 'falta', 'doente', 'futuro', 'futuro', 'futuro']);
+  assert.deepEqual(['2027-03-07', S[0], S[1], S[2], S[3], S[6]].map(de), ['folga', 'falta', 'doente', 'futuro', 'futuro', 'folga']);
 });
 
 test('calendário e pódio contam as mesmas faltas, todo dia, nos dois modos', () => {
@@ -68,7 +68,7 @@ test('treino vale +10 e falta vale -10 para a pessoa e +10 para o Sofá', () => 
   assert.equal(de(e, 'leo').pontos, 10);
   assert.equal(de(e, 'fran').pontos, 30);
   assert.equal(de(e, 'sofa').pontos, 10);
-  assert.deepEqual(e.estado.dias.leo, ['treino', 'treino', 'falta', 'futuro', 'futuro', 'futuro', 'folga']);
+  assert.deepEqual(e.estado.dias.leo, ['treino', 'treino', 'falta', 'futuro', 'futuro', 'folga', 'folga']);
 });
 
 test('pontos nunca ficam negativos e a conta segue a ordem dos dias', () => {
@@ -82,11 +82,16 @@ test('a falta só conta depois da meia-noite de São Paulo', () => {
   assert.equal(de(calc(as(S[1], '00:00')), 'leo').faltas, 1);
 });
 
-test('domingo é descanso, mas treinar nele pontua', () => {
-  const dias = S.slice(0, 6).flatMap((d) => [reg('leo', d), reg('fran', d)]);
-  const e = calc(as(S[6], '23:59'), [...dias, reg('fran', S[6])]);
+test('fim de semana é descanso; treinar nele dá só uma estrela', () => {
+  const dias = S.slice(0, 5).flatMap((d) => [reg('leo', d), reg('fran', d)]);
+  const e = calc(as(S[6], '23:59'), [...dias, reg('leo', S[5], 'preguica'), reg('fran', S[5]), reg('fran', S[6])]);
+  assert.deepEqual(e.estado.dias.fran.slice(5), ['bonus', 'bonus']);
+  assert.equal(e.estado.dias.leo[5], 'folga');
+  assert.equal(de(e, 'sofa').pontos, 0);
   assert.equal(de(e, 'leo').faltas, 0);
-  assert.equal(de(e, 'fran').pontos, 70);
+  assert.equal(de(e, 'fran').pontos, 50);
+  // As estrelas não desempatam.
+  assert.deepEqual([de(e, 'leo').colocacao, de(e, 'fran').colocacao], [1, 1]);
   assert.equal(e.estado.dias.leo[6], 'folga');
 });
 
@@ -94,9 +99,9 @@ test('segunda zera os pontos e guarda o título e as faltas do mês', () => {
   const dias = S.slice(0, 5).map((d) => reg('fran', d));
   const e = calc(as('2027-03-15'), dias);
   assert.deepEqual(e.estado.podio.map((p) => p.pontos), [0, 0, 0]);
-  assert.deepEqual(e.estado.mes, { leo: 6, fran: 1 });
-  assert.deepEqual(e.estado.titulos.contagem, { leo: 0, fran: 0, sofa: 1 });
-  assert.deepEqual(e.mudancas, [{ semana: S[0], campeao: 'sofa', leo: 0, fran: 40, sofa: 70 }]);
+  assert.deepEqual(e.estado.mes, { leo: 5, fran: 0 });
+  assert.deepEqual(e.estado.titulos.contagem, { leo: 0, fran: 1, sofa: 0 });
+  assert.deepEqual(e.mudancas, [{ semana: S[0], campeao: 'fran', leo: 0, fran: 50, sofa: 50 }]);
 });
 
 test('semana sem pontos não tem campeão', () => {
@@ -144,35 +149,88 @@ test('nada antes do primeiro login conta como falta', () => {
   assert.deepEqual(e.estado.dias.fran.slice(0, 4), Array(4).fill('futuro'));
 });
 
-test('empates: pessoa antes do Sofá; faltas no mês; quem treinou por último', () => {
+test('empates: Leo e Fran juntos; pessoa antes do Sofá', () => {
+  const lugares = (e) => e.estado.podio.map((p) => [p.id, p.colocacao]);
   // Fran 10, Sofá 10 (uma falta do Leo), Leo 0.
   let e = calc(as(S[1]), [reg('fran', S[0])]);
-  assert.deepEqual(e.estado.podio.map((p) => p.id), ['fran', 'sofa', 'leo']);
-  // Leo e Fran com 0: Leo tem mais faltas no mês (semana anterior).
-  e = calc(as(S[0]), S.slice(0, 6).map((d) => reg('fran', somar(d, -7))), { login: '2027-03-01' });
-  assert.deepEqual(e.estado.podio.map((p) => p.id), ['fran', 'leo', 'sofa']);
-  // Tudo igual: vale o treino mais recente, até no mesmo dia.
-  e = calc(as(S[0]), [reg('leo', S[0], 'treino', '07:00'), reg('fran', S[0], 'treino', '09:00')]);
-  assert.equal(e.estado.podio[0].id, 'fran');
-  e = calc(as(S[0]), [reg('leo', S[0], 'treino', '11:00'), reg('fran', S[0], 'treino', '09:00')]);
-  assert.equal(e.estado.podio[0].id, 'leo');
+  assert.deepEqual(lugares(e), [['fran', 1], ['sofa', 2], ['leo', 3]]);
+  // Nem as faltas do mês nem o treino mais recente desempatam.
+  e = calc(as(S[0]), [reg('leo', S[0], 'treino', '07:00'), reg('fran', S[0], 'treino', '09:00'), ...S.slice(0, 5).map((d) => reg('fran', somar(d, -7)))], { login: '2027-03-01' });
+  assert.deepEqual(lugares(e), [['leo', 1], ['fran', 1], ['sofa', 3]]);
+  // Os dois faltaram: o Sofá fica na frente e os dois dividem o 2º lugar.
+  e = calc(as(S[1]));
+  assert.deepEqual(lugares(e), [['sofa', 1], ['leo', 2], ['fran', 2]]);
+  // Todos zerados: a pessoa continua na frente do Sofá.
+  assert.deepEqual(lugares(calc(as(S[0]))), [['leo', 1], ['fran', 1], ['sofa', 3]]);
+});
+
+test('semana empatada: título para os dois e manchete de domingo', () => {
+  const dias = S.slice(0, 5).flatMap((d) => [reg('leo', d), reg('fran', d)]);
+  assert.ok(F.CAMPEOES.includes(calc(as(S[6]), dias).estado.manchete.texto));
+  const e = calc(as('2027-03-15'), dias);
+  assert.equal(e.mudancas[0].campeao, 'empate');
+  assert.deepEqual(e.estado.titulos.contagem, { leo: 1, fran: 1, sofa: 0 });
+  // Empatados atrás do Sofá não ganham.
+  assert.equal(calc(as('2027-03-15'), dias.slice(0, 4)).mudancas[0].campeao, 'sofa');
+});
+
+test('sexta sem marcação vira falta; sábado e domingo nunca viram falta nem ponto', () => {
+  const dias = S.slice(0, 4).map((d) => reg('leo', d));
+  assert.equal(de(calc(as(S[4], '23:59'), dias), 'leo').faltas, 0);
+  for (const d of [S[5], S[6]]) {
+    const e = calc(as(d, '23:59'), [...dias, reg('leo', d, 'preguica'), reg('fran', d)]);
+    assert.deepEqual([de(e, 'leo').faltas, e.estado.dias.leo[4], de(e, 'leo').pontos, de(e, 'fran').pontos, de(e, 'sofa').pontos], [1, 'falta', 30, 0, 60]);
+    assert.ok(!F.PREGUICA.some((f) => F.preencher(f, 'leo') === e.estado.manchete.texto));
+  }
+  const c = cal('2027-03', as('2027-03-31'), [reg('fran', S[5])]);
+  const fds = c.dias.filter((d) => new Date(d.data).getUTCDay() % 6 === 0);
+  assert.equal(fds.length, 8);
+  assert.ok(fds.every((d) => d.leo === 'folga' && d.fran === (d.data === S[5] ? 'bonus' : 'folga')));
+  assert.deepEqual([c.treinos.fran, c.estrelas.fran, c.estrelas.leo], [0, 1, 0]);
+});
+
+test('a semana de 21/12/2026 não tem falta; a partir de 28/12 tem', () => {
+  const dias = [reg('leo', '2026-12-22', 'preguica'), reg('leo', '2026-12-24')];
+  const o = { login: '2026-12-21', configuracoes: [{ desde: '2026-12-21', modo: 'meta', meta: 4 }, { desde: '2026-12-28', modo: 'diario', meta: 4 }] };
+  const e = calc(as('2026-12-27'), dias, o);
+  assert.deepEqual([de(e, 'leo').faltas, de(e, 'fran').faltas, de(e, 'sofa').pontos, e.estado.dias.leo[1]], [0, 0, 0, 'preguica']);
+  assert.equal(calc(as('2026-12-28'), dias, o).estado.mes.leo, 0);
+  assert.equal(calc(as('2026-12-29'), dias, o).estado.mes.leo, 1);
+});
+
+test('desafio que atravessa o fim de semana', () => {
+  // Lançado na sexta, no sábado ou no domingo: vale para a segunda.
+  for (const criado_dia of [S[4], S[5], S[6]]) {
+    const o = { desafios: [desafio({ criado_dia, data_falta: S[3] })] };
+    let e = calc(as(criado_dia), [], o);
+    assert.deepEqual([e.estado.desafios[0].prazo, e.estado.botao.texto], ['2027-03-15', 'Leo: treinar na segunda ou lavar a louça']);
+    // Treinar no fim de semana não cumpre.
+    e = calc(as('2027-03-15'), [reg('leo', S[5]), reg('leo', S[6])], o);
+    assert.deepEqual([e.estado.desafios[0].situacao, e.estado.botao.texto], ['ativo', 'Leo: treinar hoje ou lavar a louça']);
+    e = calc(as('2027-03-16'), [reg('leo', '2027-03-15')], o);
+    assert.deepEqual([e.estado.desafios[0].situacao, e.estado.desafios[0].desafio], ['cumprido', 'treinar na segunda']);
+  }
+  // Dois dias seguidos a partir de quinta: sexta e segunda.
+  const o = { desafios: [desafio({ criado_dia: S[3], data_falta: S[2], dias: 2, treinos: 2, desafio: 'treinar 2 dias seguidos' })] };
+  assert.equal(calc(as('2027-03-15'), [reg('leo', S[4])], o).estado.desafios[0].prazo, '2027-03-15');
+  assert.equal(calc(as('2027-03-15'), [reg('leo', S[4]), reg('leo', '2027-03-15')], o).estado.desafios[0].situacao, 'cumprido');
 });
 
 test('meta semanal: só conta quando a meta não dá mais para alcançar', () => {
   const configuracoes = [{ desde: S[0], modo: 'meta', meta: 4 }];
-  assert.equal(de(calc(as(S[2]), [], { configuracoes }), 'leo').faltas, 0); // seg e ter: folgas
-  assert.equal(de(calc(as(S[3]), [], { configuracoes }), 'leo').faltas, 1);
+  assert.equal(de(calc(as(S[1]), [], { configuracoes }), 'leo').faltas, 0); // seg: folga
+  assert.equal(de(calc(as(S[2]), [], { configuracoes }), 'leo').faltas, 1);
   assert.equal(de(calc(as(S[6]), [], { configuracoes }), 'leo').faltas, 4);
   const e = calc(as(S[6]), S.slice(0, 4).map((d) => reg('leo', d)), { configuracoes });
   assert.equal(de(e, 'leo').faltas, 0);
   // Doente depois das folgas não vira falta.
-  assert.equal(de(calc(as(S[3]), [reg('leo', S[2], 'doente')], { configuracoes }), 'leo').faltas, 0);
+  assert.equal(de(calc(as(S[2]), [reg('leo', S[1], 'doente')], { configuracoes }), 'leo').faltas, 0);
 });
 
 test('trocar o modo não muda o resultado de semanas passadas', () => {
   const configuracoes = [{ desde: '2027-03-15', modo: 'meta', meta: 1 }];
   const e = calc(as('2027-03-16'), [], { configuracoes });
-  assert.equal(e.estado.mes.leo, 6);
+  assert.equal(e.estado.mes.leo, 5);
 });
 
 test('desafio cumprido devolve 10 pontos, tira 10 do Sofá e mantém o X', () => {
@@ -214,8 +272,8 @@ test('desafio de sábado cumprido na segunda pontua na semana nova', () => {
 test('manchete: vermelha com falta, verde sem falta e campeão no domingo', () => {
   assert.equal(calc(as(S[0])).estado.manchete.falta, false);
   assert.equal(calc(as(S[1]), [reg('fran', S[0])]).estado.manchete.falta, true);
-  const e = calc(as(S[6]), S.slice(0, 6).map((d) => reg('fran', d)));
-  assert.equal(de(e, 'sofa').pontos, 60); // empate: a Fran fica na frente
+  const e = calc(as(S[6]), S.slice(0, 5).map((d) => reg('fran', d)));
+  assert.equal(de(e, 'sofa').pontos, 50); // empate: a Fran fica na frente
   assert.ok(F.CAMPEAO.some((f) => F.preencher(f, 'fran') === e.estado.manchete.texto));
 });
 

@@ -25,6 +25,8 @@ const DESAFIOS = [
 const PRENDAS = ['lavar a louça', 'fazer o café da manhã', 'cozinhar o jantar', 'levar o lixo', 'pagar o açaí', 'lavar o banheiro', 'escolher o filme do outro'];
 
 export const SEMENTES = [
+  // Todo dia (seg a sex) a partir de 28/12/2026. Não desfaz escolhas já gravadas.
+  [`INSERT OR IGNORE INTO {configuracoes} (desde, modo, meta) VALUES ('2026-12-28', 'diario', 4)`],
   ...[['leo', 'Leo'], ['fran', 'Fran'], ['sofa', 'Sofá']].map(([id, n]) => ['INSERT OR IGNORE INTO {pessoas} (id, nome) VALUES (?, ?)', id, n]),
   ...['leo', 'fran', 'tv'].map((q) => ['INSERT OR IGNORE INTO {tentativas} (quem) VALUES (?)', q]),
   ...DESAFIOS.map(([t, d, n], i) => ['INSERT OR IGNORE INTO {opcoes} (id, tipo, texto, dias, treinos, ordem) VALUES (?, ?, ?, ?, ?, ?)', `d${i + 1}`, 'desafio', t, d, n, i]),

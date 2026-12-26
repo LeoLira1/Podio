@@ -19,5 +19,6 @@ if (acao === 'apagar-teste') {
   if (estranhas.length) throw new Error('Este banco já tem tabelas de outro projeto. Nada foi alterado.');
   if (acao === 'criar-teste') await banco('teste_').lote(TABELAS.map((t) => [`DROP TABLE IF EXISTS {${t}}`]));
   await criarTabelas(banco(acao === 'criar-teste' ? 'teste_' : ''));
-  console.log('Tabelas prontas.');
+  const [regras] = await banco(acao === 'criar-teste' ? 'teste_' : '').lote([['SELECT desde, modo, meta FROM {configuracoes} ORDER BY desde']]);
+  console.log(`Tabelas prontas. Regras: ${regras.map((r) => `${r.desde} ${r.modo} ${r.meta}`).join('; ')}`);
 }

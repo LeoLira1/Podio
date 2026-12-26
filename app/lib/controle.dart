@@ -408,7 +408,7 @@ class Controle extends ChangeNotifier {
 
   Future<String?> desafiar(String pessoa, Map<String, dynamic> desafio, Map<String, dynamic> prenda) async {
     if (demo) {
-      _demo = demoDesafiar(_demo!, pessoa, desafio['texto'] as String, prenda['texto'] as String);
+      _demo = demoDesafiar(_demo!, pessoa, (desafio['mostrar'] ?? desafio['texto']) as String, prenda['texto'] as String);
       _avisar();
       return null;
     }

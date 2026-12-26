@@ -22,12 +22,12 @@ class ConfigTela extends StatelessWidget {
       if (e != null) ...[
         const Texto('Como contar as faltas (vale para os três aparelhos)', alinhar: TextAlign.left),
         Row(children: [
-          Expanded(child: Botao.texto('Todo dia\n(seg a sáb)', tamanho: 16, altura: 68, autofoco: true, marcado: e.modo == 'diario', aoTocar: () => regra('diario', e.meta))),
+          Expanded(child: Botao.texto('Todo dia\n(seg a sex)', tamanho: 16, altura: 68, autofoco: true, marcado: e.modo == 'diario', aoTocar: () => regra('diario', e.meta))),
           vao,
           Expanded(child: Botao.texto('Meta semanal\n(${e.meta} treinos)', tamanho: 16, altura: 68, marcado: e.modo == 'meta', aoTocar: () => regra('meta', e.meta))),
         ]),
         if (e.modo == 'meta')
-          Contador(rotulo: 'Treinos por semana', valor: e.meta, min: 1, max: 6, aoMudar: (v) => regra('meta', v)),
+          Contador(rotulo: 'Treinos por semana', valor: e.meta, min: 1, max: 5, aoMudar: (v) => regra('meta', v)),
         vao,
         Botao.texto('Lista de desafios', aoTocar: () => abrir<void>(context, const ListaTela('desafio'))),
         vao,

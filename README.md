@@ -17,12 +17,16 @@ Desafio de academia entre o Leo, a Fran e o Sofá. Um APK só para os celulares 
 App Flutter (`app/`) → API na Cloudflare (`api/`) → banco Turso `podio`.
 Só a API fala com o banco, e só ela calcula pontos, faltas e ordem.
 
-- Treino: +10. Falta (segunda a sábado): -10, e +10 para o Sofá. Conta depois da meia-noite.
+- O desafio vale de segunda a sexta. Treino: +10. Falta: -10, e +10 para o Sofá. Conta depois da meia-noite.
+- Sábado e domingo são descanso, nunca falta. Treinar neles dá uma estrela, sem ponto.
+- Leo e Fran com os mesmos pontos dividem a colocação, a coroa e o título da semana.
+- "Meta semanal" (em Configurações) dá `5 - meta` folgas por semana. A semana de 21/12/2026 foi de teste e não tem faltas.
 - Doente e viagem justificam o dia. Preguiça é falta confessada.
 - Domingo sai o campeão; segunda zera os pontos.
 - Com 3 faltas ou mais na semana, o avatar vira velhinho até segunda ou até uma correção.
 - O calendário (`GET /calendario?mes=AAAA-MM`) usa a mesma conta de faltas do pódio.
-- Desafio cumprido devolve 10 pontos e tira 10 do Sofá, na semana em que foi cumprido.
+- Desafio cumprido devolve 10 pontos e tira 10 do Sofá, na semana em que foi cumprido. Fim de semana
+  não gasta o prazo: "amanhã" lançado de sexta a domingo vale para segunda.
 
 ## Segredos (Settings → Secrets and variables → Actions)
 
@@ -41,6 +45,6 @@ Para publicar de novo à mão: **Actions → Testar e publicar o Pódio → Run 
 
 ## Layout
 
-`docs/layout.html` é o layout aprovado, usado no celular. `docs/calendario.html` é o do calendário.
-Um teste compara o app com os dois.
+`docs/layout.html` é o layout aprovado, usado no celular. `docs/calendario.html` é o do calendário
+no celular e `docs/calendario_tv.html`, o da TV. Um teste compara o app com os três.
 Na TV, as mesmas peças ficam deitadas para preencher a tela (`medidasTv` em `app/lib/podio/pintor.dart`).

@@ -1,6 +1,6 @@
 // A zoeira é só com treino, nunca com peso ou corpo.
 // Cada frase precisa caber em uma linha da manchete (há teste para isso).
-import { numeroDoDia, diaDaSemana } from './datas.js';
+import { numeroDoDia, diaDaSemana, fimDeSemana, somar } from './datas.js';
 
 const ARTIGO = { leo: 'o', fran: 'a', sofa: 'o' };
 const NOME = { leo: 'Leo', fran: 'Fran', sofa: 'Sofá' };
@@ -104,6 +104,13 @@ export const CAMPEAO = [
   'A semana é de {N}! Parabéns!',
   'Palmas para {o} {N}, 1º lugar!',
 ];
+/** Semana empatada: o título é dos dois. */
+export const CAMPEOES = [
+  'Leo e Fran venceram a semana juntos!',
+  'Empate! A coroa é de Leo e Fran!',
+  'Semana empatada: título para os dois!',
+  'Dois campeões! Segunda desempata?',
+];
 export const SOFA_CAMPEAO = [
   'O sofá é o campeão da semana!',
   'Vergonha! O sofá ganhou a semana!',
@@ -122,6 +129,19 @@ export const INCENTIVO = [
   'Constância ganha do sofá!',
 ];
 
+/** Fim de semana é descanso: ninguém é cobrado de treinar. */
+export const DESCANSO = [
+  'Semana sem faltas! Descanso merecido!',
+  'Fim de semana: descanso sem falta!',
+  'Folga merecida! O sofá nem pontuou!',
+  'Sem faltas! Agora pode descansar!',
+];
+export const INCENTIVO_DESCANSO = [
+  'Descanse! Segunda tem treino!',
+  'Treino bônus vale uma estrela!',
+  'Fim de semana não tem falta!',
+];
+
 const vezes = (n) => (n === 1 ? '1 vez' : `${n} vezes`);
 export const preencher = (frase, id, n = 0) => {
   const t = frase
@@ -130,6 +150,17 @@ export const preencher = (frase, id, n = 0) => {
   return t[0].toUpperCase() + t.slice(1);
 };
 const doDia = (lista, n) => lista[((n % lista.length) + lista.length) % lista.length];
+
+const DIAS = ['segunda', 'terça', 'quarta', 'quinta', 'sexta'];
+/** Texto de um desafio lançado em `dia`: de sexta a domingo, "amanhã" é a segunda. */
+export const desafioDe = (texto, dia) => (diaDaSemana(dia) >= 4 ? texto.replace(/amanhã/gi, 'na segunda') : texto);
+/** Texto de um desafio já lançado, visto em `hoje`. */
+export function textoDesafio(d, hoje) {
+  if (d.situacao !== 'ativo' || d.prazo < hoje) return desafioDe(d.desafio, d.criado_dia);
+  if (d.prazo === hoje) return d.desafio.replace(/amanhã/gi, 'hoje');
+  if (d.prazo === somar(hoje, 1) && diaDaSemana(d.criado_dia) < 4) return d.desafio;
+  return d.desafio.replace(/amanhã/gi, `na ${DIAS[diaDaSemana(d.prazo)]}`);
+}
 
 export function escolherManchete({ hoje, podio, preguicosos }) {
   const n = numeroDoDia(hoje);
@@ -144,11 +175,12 @@ export function escolherManchete({ hoje, podio, preguicosos }) {
     const [c] = podio;
     if (c.pontos === 0) texto = doDia(SEM_CAMPEAO, semana);
     else if (c.id === 'sofa') texto = doDia(SOFA_CAMPEAO, semana);
+    else if (podio[1].colocacao === 1) texto = doDia(CAMPEOES, semana);
     else texto = preencher(doDia(CAMPEAO, semana), c.id);
   } else if (preguicosos.length) {
     texto = preencher(doDia(PREGUICA, n), doDia(preguicosos, n));
   } else if (!falta) {
-    texto = doDia(SEM_FALTA, n);
+    texto = doDia(fimDeSemana(hoje) ? DESCANSO : SEM_FALTA, n);
   } else if (comFalta.length === 2 && comFalta[0].faltas === comFalta[1].faltas) {
     texto = doDia(FALTARAM, n);
   } else {
@@ -161,16 +193,12 @@ export function escolherManchete({ hoje, podio, preguicosos }) {
 
 export function textoBotao({ hoje, desafiaveis, ativos }) {
   if (ativos.length) {
-    return ativos.map((d) => {
-      // Chegou o dia: "treinar amanhã" passa a ser "treinar hoje".
-      const desafio = d.prazo === hoje ? d.desafio.replace(/amanhã/gi, 'hoje') : d.desafio;
-      return `${NOME[d.desafiado]}: ${desafio} ou ${d.prenda}`;
-    }).join('\n');
+    return ativos.map((d) => `${NOME[d.desafiado]}: ${textoDesafio(d, hoje)} ou ${d.prenda}`).join('\n');
   }
   if (desafiaveis.length === 2) return 'Leo e Fran, hora do desafio!';
   if (desafiaveis.length === 1) {
     const p = desafiaveis[0].pessoa;
     return `${NOME[p === 'leo' ? 'fran' : 'leo']}, desafie ${ARTIGO[p]} ${NOME[p]} a levantar`;
   }
-  return doDia(INCENTIVO, numeroDoDia(hoje));
+  return doDia(fimDeSemana(hoje) ? INCENTIVO_DESCANSO : INCENTIVO, numeroDoDia(hoje));
 }

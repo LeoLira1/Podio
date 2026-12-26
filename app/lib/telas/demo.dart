@@ -32,6 +32,10 @@ class DemoTela extends StatelessWidget {
       vao,
       Botao.texto('Os dois com 3 faltas', aoTocar: () => comecar(CasoDemo.dois)),
       vao,
+      Botao.texto('Semana empatada', aoTocar: () => comecar(CasoDemo.empate)),
+      vao,
+      Botao.texto('Fim de semana com estrela', aoTocar: () => comecar(CasoDemo.estrela)),
+      vao,
       Botao.texto('Calendário de exemplo', aoTocar: () => comecar(CasoDemo.leo, calendario: true)),
     ]);
   }

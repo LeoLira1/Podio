@@ -33,7 +33,7 @@ class TitulosTela extends StatelessWidget {
       if (e.semanas.isEmpty) const Texto('O primeiro campeão sai no fim da primeira semana.'),
       for (final (i, s) in e.semanas.indexed)
         linha(primeira: i == 0, [
-          Expanded(child: Text('${curto(s['semana'] as String)}: ${nomes[s['campeao']] ?? 'sem campeão'}')),
+          Expanded(child: Text('${curto(s['semana'] as String)}: ${s['campeao'] == 'empate' ? 'Leo e Fran' : nomes[s['campeao']] ?? 'sem campeão'}')),
           Text('Leo ${s['leo']} · Fran ${s['fran']} · Sofá ${s['sofa']}', style: const TextStyle(fontSize: 14, color: apagado)),
         ]),
       if (e.desafios.isNotEmpty) const Texto('Últimos desafios', tamanho: 20, cor: claro),

@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Calendário na TV</title>
+<style>
+body{margin:0;background:#14161c;font-family:"Open Sans",Roboto,Arial,sans-serif;color:#f1f1f1;line-height:1.2}
+.tv{position:relative;width:960px;height:540px;background:#14161c;overflow:hidden}
+.sem,.cal{position:absolute;left:20px;width:624px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.sem{top:14px;height:24px;font-size:17px;text-align:center;color:#d1d1d1}
+.cal{top:42px;height:480px;grid-auto-rows:minmax(0,1fr)}
+.d{background:#1f222b;border-radius:8px;padding:5px;display:grid;grid-template-columns:24px minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr));gap:4px}
+.d b{grid-row:1/3;font-size:17px;font-weight:500;text-align:center;padding-top:2px}
+.d i,.leg i{display:flex;align-items:center;justify-content:center;border-radius:5px;background:#343844;color:#b3b3b3}
+.fds{background:#191b22}
+.f{background:#E24B4A!important;color:#fff!important}
+.l{background:#085041!important;color:#9FE1CB!important}
+.n{background:#712B13!important;color:#F5C4B3!important}
+.e{background:#633806!important;color:#FAC775!important}
+.foco{outline:4px solid #fff}
+svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.f svg{width:30px;height:30px;stroke-width:3}
+.e svg{fill:currentColor}
+.lado{position:absolute;left:668px;top:14px;width:272px;height:508px;display:flex;flex-direction:column;gap:12px}
+.mes{display:flex;justify-content:space-between;align-items:center;font-size:26px;font-weight:500;height:40px}
+.k{border-radius:12px;background:#343844;padding:12px 16px;height:128px;box-sizing:border-box}
+.k p{margin:0;font-size:18px}.k div{font-size:44px;font-weight:500;line-height:1.25}
+.pior{background:#791F1F;color:#FCEBEB}
+.leg{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;font-size:17px;color:#d1d1d1;margin-top:4px}
+.leg span{display:flex;align-items:center;gap:8px}.leg i{width:34px;height:30px;flex:none}.leg svg{width:20px;height:20px}
+</style></head><body>
+<svg style="position:absolute;width:0;height:0">
+<symbol id="treino" viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></symbol>
+<symbol id="falta" viewBox="0 0 24 24"><path d="M18 6l-12 12M6 6l12 12"/></symbol>
+<symbol id="folga" viewBox="0 0 24 24"><path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z"/></symbol>
+<symbol id="doente" viewBox="0 0 24 24"><path d="M8 8V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM10 14h4M12 12v4"/></symbol>
+<symbol id="viagem" viewBox="0 0 24 24"><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M7 7h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM9 11v5M15 11v5"/></symbol>
+<symbol id="bonus" viewBox="0 0 24 24"><path d="M12 3l2.7 5.8 6.3.8-4.6 4.3 1.2 6.3L12 17.1 6.4 20.2l1.2-6.3L3 9.6l6.3-.8z"/></symbol>
+<symbol id="futuro" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/></symbol>
+<symbol id="ant" viewBox="0 0 24 24"><path d="M15 6l-6 6l6 6"/></symbol>
+<symbol id="prox" viewBox="0 0 24 24"><path d="M9 6l6 6l-6 6"/></symbol>
+</svg>
+<div class="tv">
+<div class="sem"><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span><span>Dom</span></div>
+<div class="cal" id="cal"></div>
+<div class="lado">
+<div class="mes"><svg><use href="#ant"/></svg>Janeiro 2027<svg><use href="#prox"/></svg></div>
+<div class="k pior"><p>Leo (em cima)</p><div>5 faltas</div><p>14 treinos e 2 estrelas</p></div>
+<div class="k"><p>Fran (embaixo)</p><div>2 faltas</div><p>18 treinos</p></div>
+<div class="leg" id="leg"></div>
+</div></div>
+<script>
+// Dados de exemplo. vazios = quadros antes do dia 1. hoje = 28.
+const vazios=4,total=31,hoje=28,leo={7:'falta',8:'falta',13:'falta',20:'falta',27:'falta',15:'doente',9:'bonus',23:'bonus'},fran={12:'falta',21:'falta'};
+const cor={falta:'f',bonus:'e'},ic=(t,c)=>`<i class="${c||cor[t]||''}"><svg><use href="#${t}"/></svg></i>`;
+const dia=(q,d,c)=>{const t=q[d]||((d+vazios-1)%7>4?'folga':d>hoje?'futuro':'treino');return ic(t,t=='treino'?c:'')};
+let h='<span></span>'.repeat(vazios);
+for(let d=1;d<=total;d++)h+=`<div class="d${(d+vazios-1)%7>4?' fds':''}${d==hoje?' foco':''}"><b>${d}</b>${dia(leo,d,'l')}${dia(fran,d,'n')}</div>`;
+document.getElementById('cal').innerHTML=h;
+document.getElementById('leg').innerHTML=[['treino','Leo','l'],['treino','Fran','n'],['falta','Falta'],['bonus','Bônus'],['folga','Descanso'],['doente','Doente'],['viagem','Viagem'],['futuro','Aberto']].map(x=>`<span>${ic(x[0],x[2])}${x[1]}</span>`).join('');
+</script></body></html>

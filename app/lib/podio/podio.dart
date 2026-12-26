@@ -87,7 +87,7 @@ class _PodioState extends State<Podio> with SingleTickerProviderStateMixin {
     final m = widget.medidas;
     return Semantics(
       container: true,
-      label: '${e.manchete} ${e.podio.map((p) => '${p.posicao}º ${p.nome}, ${p.pontos} pontos').join('. ')}. ${e.botao}',
+      label: '${e.manchete} ${e.podio.map((p) => '${p.colocacao}º ${p.nome}, ${p.pontos} pontos').join('. ')}. ${e.botao}',
       button: true,
       onTap: widget.aoTocar,
       child: LayoutBuilder(

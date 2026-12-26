@@ -14,6 +14,10 @@ const res = path.join(__dirname, '../app/android/app/src/main/res');
   await cal.goto('file://' + path.join(__dirname, 'calendario.html'));
   await cal.evaluate(() => document.fonts.ready);
   await (await cal.$('.w')).screenshot({ path: path.join(__dirname, 'calendario.png') });
+  const tv = await b.newPage({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 2 });
+  await tv.goto('file://' + path.join(__dirname, 'calendario_tv.html'));
+  await tv.evaluate(() => document.fonts.ready);
+  await tv.screenshot({ path: path.join(__dirname, 'calendario_tv.png') });
   for (const nome of ['leo_velhinho', 'fran_velhinha']) {
     const q = await b.newPage({ viewport: { width: 84, height: 84 }, deviceScaleFactor: 4 });
     await q.setContent(`<body style="margin:0;background:#14161c">${fs.readFileSync(path.join(__dirname, `${nome}.svg.txt`), 'utf8').replace('<svg ', '<svg width="84" height="84" style="display:block" ')}`);

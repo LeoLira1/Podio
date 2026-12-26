@@ -79,6 +79,7 @@ Map<String, dynamic> mesFalso(String mes) => {
 };
 
 PintorCalendario calendarioDaTela(WidgetTester t) => t.widgetList<CustomPaint>(find.byType(CustomPaint)).map((w) => w.painter).whereType<PintorCalendario>().first;
+PintorCalendarioTv calendarioDaTv(WidgetTester t) => t.widgetList<CustomPaint>(find.byType(CustomPaint)).map((w) => w.painter).whereType<PintorCalendarioTv>().first;
 
 Future<(Controle, ApiFalsa, NativoFalso)> preparar({String? quem = 'leo', bool tv = false, Map<String, Object> salvo = const {}, DateTime Function()? relogio}) async {
   SharedPreferences.setMockInitialValues({if (quem != null) ...{'quem': quem, 'chave': 'k'}, ...salvo});
@@ -236,7 +237,7 @@ void main() {
     await t.tap(find.text('Fui na academia hoje'));
     await t.pump();
     await t.pump(const Duration(milliseconds: 500));
-    expect(find.text('Treino marcado! 💪'), findsOneWidget);
+    expect(find.text('Treino bônus! Você ganhou uma estrela'), findsOneWidget); // é sábado
     await foto(t, 'cel_confirma');
     await t.tap(find.textContaining('Desfazer'));
     await t.pump();
@@ -250,6 +251,42 @@ void main() {
     }
     expect(find.byType(PodioCelular), findsOneWidget);
     await fechar(t);
+  });
+
+  testWidgets('dia útil tem Preguiça e confirmação normal; fim de semana não tem Preguiça', (t) async {
+    final (c, api, _) = await preparar();
+    await montar(t, c);
+    expect(find.text('Preguiça'), findsNothing);
+    await foto(t, 'cel_fim_de_semana');
+    api.agora = DateTime.utc(2027, 3, 15, 15).millisecondsSinceEpoch;
+    await c.atualizar();
+    await t.pump();
+    expect(find.text('Preguiça'), findsOneWidget);
+    await t.tap(find.text('Fui na academia hoje'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    expect(find.text('Treino marcado! 💪'), findsOneWidget);
+    await fechar(t);
+  });
+
+  testWidgets('desafio no fim de semana: mostra "na segunda" e esconde os de hoje', (t) async {
+    final (c, api, _) = await preparar(quem: 'fran');
+    final j = jsonDecode(jsonEncode(estadoDemo().json)) as Map<String, dynamic>;
+    (j['opcoes']['desafio'] as List).add({'id': 'd3', 'texto': 'treinar ainda hoje', 'dias': 0, 'treinos': 1, 'agora': false});
+    api.estado = Estado(j);
+    await c.atualizar();
+    await montar(t, c);
+    abrirDesafio(t.element(find.text('Fui na academia hoje')));
+    await t.pumpAndSettle();
+    expect(find.text('treinar na segunda'), findsOneWidget);
+    expect(find.text('treinar ainda hoje'), findsNothing);
+    await fechar(t);
+  });
+
+  test('estado e mês salvos por uma versão antiga continuam abrindo', () {
+    final e = estadoDemo();
+    expect(e.podio.map((p) => p.colocacao), [1, 2, 3]);
+    expect(Calendario({...mesFalso('2027-02')}).estrelas('leo'), 0);
   });
 
   testWidgets('celular: demonstração abre com o HTML aprovado e não usa a API', (t) async {
@@ -313,6 +350,12 @@ void main() {
     expect(['2027-02', '2028-02', '2027-04', '2027-12'].map(diasNoMes), [28, 29, 30, 31]);
     expect(MedidasCalendario('2027-05').semanas, 6);
     expect(MedidasCalendario('2027-02').semanas, 4);
+    // Na TV o mês tem sempre a mesma altura e o último dia cabe na tela.
+    for (final (mes, semanas) in [('2027-02', 4), ('2027-01', 5), ('2027-05', 6)]) {
+      final m = MedidasCalendarioTv(mes);
+      expect((m.semanas, m.dia(1).top), (semanas, 42.0));
+      expect(m.dia(m.total).bottom, closeTo(522, 0.01));
+    }
     expect((somarMes('2026-12', 1), somarMes('2027-01', -1)), ('2027-01', '2026-12'));
   });
 
@@ -362,7 +405,7 @@ void main() {
     await montar(t, c, tv: true);
     const direita = LogicalKeyboardKey.arrowRight, esquerda = LogicalKeyboardKey.arrowLeft;
     const cima = LogicalKeyboardKey.arrowUp, baixo = LogicalKeyboardKey.arrowDown;
-    (String, int?) onde() => (calendarioDaTela(t).mes, calendarioDaTela(t).foco);
+    (String, int?) onde() => (calendarioDaTv(t).mes, calendarioDaTv(t).foco);
     await tecla(t, direita);
     expect(onde(), ('2027-03', 2));
     await tecla(t, esquerda, 2);
@@ -416,7 +459,7 @@ void main() {
     expect(['leo', 'fran'].every(pintorDaTela(t).estado.velhinho), true);
     await tecla(t, LogicalKeyboardKey.arrowRight);
     await foto(t, 'tv_calendario_demo');
-    expect(calendarioDaTela(t).mes, mesDemo);
+    expect(calendarioDaTv(t).mes, mesDemo);
     expect(api.pedidos, isEmpty);
     await fechar(t);
   });
@@ -487,6 +530,45 @@ void main() {
     expect(find.text('PIN da TV'), findsOneWidget);
     await foto(t, 'tv_pin');
     await fechar(t);
+  });
+
+  testWidgets('empate e calendário da TV para conferir no olho', (t) async {
+    await t.runAsync(() async {
+      final g = ui.PictureRecorder();
+      final tela = Canvas(g)..drawColor(const Color(0xFF14161C), BlendMode.src);
+      void quadro(int n, void Function() pintar) {
+        tela.save();
+        tela.translate(970.0 * (n % 3), 550.0 * (n ~/ 3));
+        tela.clipRect(const Rect.fromLTWH(0, 0, 960, 540));
+        pintar();
+        tela.restore();
+      }
+
+      const tv = Size(960, 540);
+      Estado empate(int colocacao, int faltas) {
+        final j = jsonDecode(jsonEncode(estadoDemo(CasoDemo.empate).json)) as Map<String, dynamic>;
+        final ordem = colocacao == 1 ? ['leo', 'fran', 'sofa'] : ['sofa', 'leo', 'fran'];
+        j['podio'] = [
+          for (final (i, id) in ordem.indexed)
+            {'id': id, 'nome': nomes[id], 'posicao': i + 1, 'colocacao': id == 'sofa' ? i + 1 : colocacao, 'pontos': id == 'sofa' ? 40 : 40 - 10 * colocacao, 'faltas': id == 'sofa' ? 0 : faltas},
+        ];
+        return Estado(j);
+      }
+
+      quadro(0, () => PintorPodio(estadoDemo(CasoDemo.empate), medidas: medidasTv).paint(tela, tv));
+      quadro(1, () => PintorPodio(empate(1, 2), medidas: medidasTv).paint(tela, tv));
+      quadro(2, () => PintorPodio(empate(2, 3), medidas: medidasTv).paint(tela, tv));
+      final m = Mudanca(estadoDemoAntes(CasoDemo.empate), estadoDemo(CasoDemo.empate));
+      quadro(3, () => PintorPodio(m.depois, medidas: medidasTv, mudanca: m, t: 0.62).paint(tela, tv));
+      quadro(4, () => PintorPodio(estadoDemo(CasoDemo.estrela), medidas: medidasTv).paint(tela, tv));
+      for (final (i, mes) in ['2027-02', '2027-05'].indexed) {
+        final j = mesFalso(mes);
+        (j['dias'] as List)[2]['leo'] = i == 0 ? 'preguica' : 'bonus';
+        quadro(6 + i, () => PintorCalendarioTv(mes, Calendario(j), foco: i == 0 ? 0 : 31).paint(tela, tv));
+      }
+      quadro(8, () => PintorCalendarioTv('2027-05', null, foco: 1).paint(tela, tv));
+      await salvar(await g.endRecording().toImage(2900, 1640), 'empate_e_calendario');
+    });
   });
 
   testWidgets('estados do pódio para conferir no olho', (t) async {

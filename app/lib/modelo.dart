@@ -43,7 +43,11 @@ class Lugar {
 
   String get id => _j['id'] as String;
   String get nome => _j['nome'] as String;
+  /// Lugar no desenho: 1 = meio, 2 = esquerda, 3 = direita.
   int get posicao => _j['posicao'] as int;
+
+  /// 1º, 2º ou 3º. No empate, Leo e Fran têm a mesma colocação.
+  int get colocacao => _j['colocacao'] as int? ?? posicao;
   int get pontos => _j['pontos'] as int;
   int get faltas => _j['faltas'] as int;
 }
@@ -53,7 +57,7 @@ const tipos = ['treino', 'doente', 'viagem', 'preguica'];
 
 /// Preguiça não fecha o dia: quem se arrepende ainda pode treinar.
 bool fechaODia(Object? antes, String? novo) =>
-    tipos.contains(antes) && (antes != 'preguica' || novo == 'preguica');
+    (tipos.contains(antes) || antes == 'bonus') && (antes != 'preguica' || novo == 'preguica');
 
 /// Um mês inteiro, como a API calculou.
 class Calendario {
@@ -68,7 +72,15 @@ class Calendario {
   String get primeiro => json['primeiro'] as String;
   int faltas(String pessoa) => json['faltas'][pessoa] as int;
   int treinos(String pessoa) => json['treinos'][pessoa] as int;
+
+  /// Treinos de fim de semana. Um mês salvo antes de existir a estrela não tem.
+  int estrelas(String pessoa) => json['estrelas']?[pessoa] as int? ?? 0;
 }
+
+/// Sábado e domingo: descanso, e treino vale uma estrela.
+bool fimDeSemana(String data) => DateTime.parse(data).weekday > 5;
+
+String plural(int n, String um, String varios) => n == 1 ? '1 $um' : '$n $varios';
 
 /// Soma [n] meses a "AAAA-MM".
 String somarMes(String mes, int n) {

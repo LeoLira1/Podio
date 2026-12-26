@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../controle.dart';
+import '../demo.dart';
 import '../modelo.dart';
 import '../podio/calendario.dart';
 import '../podio/desenhos.dart';
@@ -40,7 +40,7 @@ class CalendarioTela extends StatefulWidget {
 class _CalendarioTelaState extends State<CalendarioTela> {
   late final Controle _c = Escopo.ler(context);
   late String _mes = _c.mesAtual;
-  late int _foco = _c.demo ? 1 : int.parse(_c.hoje.substring(8));
+  late int _foco = int.parse((_c.demo ? hojeDemo : _c.hoje).substring(8));
 
   /// Página 0 = mês mais novo ao abrir; as seguintes vão para o passado.
   late String _ultimo = _mes;
@@ -116,20 +116,20 @@ class _CalendarioTelaState extends State<CalendarioTela> {
   void _abrirDia(String mes, int dia) {
     final dados = _c.calendario(mes);
     if (dados == null) return;
-    showDialog<void>(context: context, builder: (_) => EsperaLonga(child: _Quadro(dados.dias[dia - 1], hoje: _c.demo ? '9999' : _c.hoje, tv: _c.tv)));
+    showDialog<void>(context: context, builder: (_) => EsperaLonga(child: _Quadro(dados.dias[dia - 1], hoje: _c.demo ? hojeDemo : _c.hoje, tv: _c.tv)));
   }
 
   Widget _desenho(Controle c, String mes, double largura) {
     final m = MedidasCalendario(mes);
     final escala = largura / MedidasCalendario.largura;
     final dados = c.calendario(mes);
-    String resumo(String p) => '${nomes[p]}: ${dados!.faltas(p)} faltas, ${dados.treinos(p)} treinos';
+    String resumo(String p) => '${nomes[p]}: ${dados!.faltas(p)} faltas, ${dados.treinos(p)} treinos, ${dados.estrelas(p)} estrelas';
     return Semantics(
       container: true,
       label: '${nomeDoMes(mes)}. ${dados == null ? '' : '${resumo('leo')}. ${resumo('fran')}.'}',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTapUp: (d) {
+        onTapUp: c.tv ? null : (d) {
           final p = d.localPosition / escala;
           if (p.dy < 51) {
             if (p.dx < 90) _mudar(-1);
@@ -139,7 +139,9 @@ class _CalendarioTelaState extends State<CalendarioTela> {
           }
         },
         child: Stack(alignment: Alignment.center, children: [
-          CustomPaint(size: m.tamanho * escala, painter: PintorCalendario(mes, dados, foco: c.tv ? _foco : null)),
+          c.tv
+              ? CustomPaint(size: Size.infinite, painter: PintorCalendarioTv(mes, dados, foco: _foco))
+              : CustomPaint(size: m.tamanho * escala, painter: PintorCalendario(mes, dados)),
           if (dados == null)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
@@ -161,12 +163,9 @@ class _CalendarioTelaState extends State<CalendarioTela> {
           child: Focus(
             autofocus: true,
             onKeyEvent: _tecla,
-            child: LayoutBuilder(builder: (context, l) {
-              // Tudo cresce junto até encostar na altura da tela.
-              final t = MedidasCalendario(_mes).tamanho;
-              final escala = math.min(l.maxHeight / t.height, l.maxWidth / t.width);
-              return Center(child: _desenho(c, _mes, t.width * escala));
-            }),
+            child: Center(
+              child: AspectRatio(aspectRatio: MedidasCalendarioTv.tamanho.aspectRatio, child: LayoutBuilder(builder: (context, l) => _desenho(c, _mes, l.maxWidth))),
+            ),
           ),
         ),
       );
@@ -224,6 +223,7 @@ class _Quadro extends StatelessWidget {
     final fonte = tv ? 24.0 : 19.0;
     String fez(String s) => switch (s) {
       'treino' => 'Treino',
+      'bonus' => 'Treino bônus',
       'falta' => 'Falta',
       'doente' => 'Doente',
       'viagem' => 'Viagem',
@@ -247,7 +247,7 @@ class _Quadro extends StatelessWidget {
                   margin: const EdgeInsets.only(bottom: 8),
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: switch (s) { 'falta' => const Color(0xFFE24B4A), 'treino' => p == 'leo' ? verde : const Color(0xFF712B13), _ => cinza },
+                    color: switch (s) { 'falta' => const Color(0xFFE24B4A), 'bonus' => const Color(0xFF633806), 'treino' => p == 'leo' ? verde : const Color(0xFF712B13), _ => cinza },
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(children: [

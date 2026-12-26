@@ -52,7 +52,10 @@ class _BotoesMarcarState extends State<BotoesMarcar> {
 
   @override
   Widget build(BuildContext context) {
-    final tv = Escopo.ler(context).tv;
+    final c = Escopo.de(context);
+    final tv = c.tv;
+    // No fim de semana ninguém deve treino, então não há preguiça para confessar.
+    final descanso = fimDeSemana(c.demo ? c.estado!.hoje : c.hoje);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Botao(
         autofoco: tv, cor: verde, altura: tv ? 110 : 150, aoTocar: () => _marcar('treino'),
@@ -65,7 +68,7 @@ class _BotoesMarcarState extends State<BotoesMarcar> {
       vao,
       if (!tv) ...[const BotaoCalendario(), vao],
       Row(children: [
-        for (final tipo in ['doente', 'viagem', 'preguica']) ...[
+        for (final tipo in ['doente', 'viagem', if (!descanso) 'preguica']) ...[
           if (tipo != 'doente') vao,
           Expanded(
             child: Botao(
@@ -170,13 +173,14 @@ class _ConfirmaTelaState extends State<ConfirmaTela> {
     vao,
     Texto(
       switch (widget.tipo) {
-        'treino' => 'Treino marcado! 💪',
+        'treino' => fimDeSemana(widget.data) ? 'Treino bônus! Você ganhou uma estrela' : 'Treino marcado! 💪',
         'doente' => 'Marcado como doente. Melhoras!',
         'preguica' => 'Preguiça confessada! O Sofá adorou.',
         _ => 'Marcado como viagem. Boa viagem!',
       },
       tamanho: 26, cor: claro,
     ),
+    if (widget.tipo == 'treino' && fimDeSemana(widget.data)) const Center(child: Icone('bonus', lado: 56, cor: amarelo)),
     if (widget.tipo == 'preguica') const Texto('Depois da meia-noite vira falta. Ainda dá tempo de treinar!'),
     if (widget.guardado) const Texto('Sem internet: vai enviar quando a internet voltar.', cor: amarelo),
     vao,
@@ -198,7 +202,7 @@ class JaMarcadoTela extends StatelessWidget {
     Center(child: Avatar(pessoa, faltas: faltasDoAvatar(context, pessoa), lado: 110)),
     Texto(
       switch (tipo) {
-        'treino' => 'O treino de hoje já valeu. Ele não conta duas vezes.',
+        'treino' || 'bonus' => 'O treino de hoje já valeu. Ele não conta duas vezes.',
         _ => 'Hoje está como "${rotulos[tipo]}". Para trocar, use "Corrigir um dia".',
       },
       tamanho: 20, cor: claro,
@@ -244,8 +248,8 @@ class CorrigirTela extends StatelessWidget {
               child: Row(children: [
                 Expanded(child: Text(nomeDoDia(data, e.hoje))),
                 Text(
-                  switch (s) { 'falta' => 'Falta', 'folga' => 'Descanso', 'treino' => 'Treinou', _ => rotulos[s] ?? 'Sem marcação' },
-                  style: TextStyle(fontSize: 16, color: switch (s) { 'falta' => const Color(0xFFFF9C9B), 'treino' => const Color(0xFF9FE1CB), _ => apagado }),
+                  switch (s) { 'falta' => 'Falta', 'folga' => 'Descanso', 'treino' => 'Treinou', 'bonus' => 'Treino bônus', _ => rotulos[s] ?? 'Sem marcação' },
+                  style: TextStyle(fontSize: 16, color: switch (s) { 'falta' => const Color(0xFFFF9C9B), 'treino' => const Color(0xFF9FE1CB), 'bonus' => amarelo, _ => apagado }),
                 ),
                 vao,
                 Icone(s, lado: 22, cor: apagado),
@@ -264,12 +268,12 @@ class _EscolherTela extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Tela(titulo: nomeDoDia(data, hoje), filhos: [
-    for (final (i, tipo) in <String?>[...tipos, null].indexed)
+    for (final (i, tipo) in <String?>[for (final t in tipos) if (t != 'preguica' || !fimDeSemana(data)) t, null].indexed)
       Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Botao(
           autofoco: i == 0, altura: 64, cor: tipo == 'treino' ? verde : cinza,
-          marcado: atual == tipo || (tipo == null && !tipos.contains(atual)),
+          marcado: atual == tipo || (atual == 'bonus' && tipo == 'treino') || (tipo == null && atual != 'bonus' && !tipos.contains(atual)),
           aoTocar: () async {
             final navegador = Navigator.of(context);
             final r = await Escopo.ler(context).marcar(pessoa, tipo, data: data, corrigir: true);

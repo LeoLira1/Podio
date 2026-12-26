@@ -267,6 +267,8 @@ const icones = {
   'falta': 'M18 6l-12 12M6 6l12 12',
   'folga':
       'M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z',
+  // Treino no fim de semana: estrela cheia.
+  'bonus': 'M12 3l2.7 5.8 6.3.8-4.6 4.3 1.2 6.3L12 17.1 6.4 20.2l1.2-6.3L3 9.6l6.3-.8z',
   'doente': 'M10 13.5a4 4 0 1 0 4 0v-8.5a2 2 0 0 0 -4 0v8.5M10 9l4 0',
   // Usados no calendário (docs/calendario.html).
   'cal_doente': 'M8 8V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM10 14h4M12 12v4',
@@ -280,11 +282,11 @@ const icones = {
       'M16 10h4a2 2 0 0 1 0 4h-4l-4 7h-3l2 -7h-4l-2 2h-3l2 -4l-2 -4h3l2 2h4l-2 -7h3z',
 };
 
-void desenharIcone(Canvas c, String tipo, Offset centro, double lado, Color cor) {
+void desenharIcone(Canvas c, String tipo, Offset centro, double lado, Color cor, {double traco = 2}) {
   final tinta = Paint()
     ..color = cor
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 2
+    ..strokeWidth = traco
     ..strokeCap = StrokeCap.round
     ..strokeJoin = StrokeJoin.round;
   c.save();
@@ -294,6 +296,7 @@ void desenharIcone(Canvas c, String tipo, Offset centro, double lado, Color cor)
   if (d == null) {
     c.drawCircle(const Offset(12, 12), 4, tinta);
   } else {
+    if (tipo == 'bonus') c.drawPath(_c(d), Paint()..color = cor);
     c.drawPath(_c(d), tinta);
   }
   c.restore();

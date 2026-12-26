@@ -16,6 +16,9 @@ svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .d .f svg{width:20px;height:20px}
 .d .l{background:#085041;color:#9FE1CB}
 .d .n{background:#712B13;color:#F5C4B3}
+.d .e{background:#633806;color:#FAC775}
+.d .e svg,.leg .e,.k .e{fill:currentColor}
+.k .e{color:#FAC775;vertical-align:-2px}
 .leg{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:center;margin:12px 0;color:#d1d1d1}
 .leg svg{vertical-align:-2px}
 .mes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -32,6 +35,7 @@ svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 <symbol id="doente" viewBox="0 0 24 24"><path d="M8 8V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM10 14h4M12 12v4"/></symbol>
 <symbol id="viagem" viewBox="0 0 24 24"><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M7 7h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM9 11v5M15 11v5"/></symbol>
 <symbol id="aberto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/></symbol>
+<symbol id="bonus" viewBox="0 0 24 24"><path d="M12 3l2.7 5.8 6.3.8-4.6 4.3 1.2 6.3L12 17.1 6.4 20.2l1.2-6.3L3 9.6l6.3-.8z"/></symbol>
 <symbol id="ant" viewBox="0 0 24 24"><path d="M15 6l-6 6l6 6"/></symbol>
 <symbol id="prox" viewBox="0 0 24 24"><path d="M9 6l6 6l-6 6"/></symbol>
 </svg>
@@ -39,14 +43,15 @@ svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 <div class="topo"><svg><use href="#ant"/></svg>Janeiro 2027<svg><use href="#prox"/></svg></div>
 <div class="c sem"><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span><span>Dom</span></div>
 <div class="c" id="cal"></div>
-<div class="leg"><span>Em cima: Leo</span><span>Embaixo: Fran</span><span style="color:#F09595"><svg><use href="#falta"/></svg> Falta</span><span><svg><use href="#doente"/></svg> Doente</span><span><svg><use href="#viagem"/></svg> Viagem</span><span><svg><use href="#descanso"/></svg> Descanso</span></div>
-<div class="mes"><div class="k pior"><div>9 faltas</div>Leo, 16 treinos</div><div class="k"><div>2 faltas</div>Fran, 24 treinos</div></div>
+<div class="leg"><span>Em cima: Leo</span><span>Embaixo: Fran</span><span style="color:#F09595"><svg><use href="#falta"/></svg> Falta</span><span><svg><use href="#doente"/></svg> Doente</span><span><svg><use href="#viagem"/></svg> Viagem</span><span style="color:#FAC775"><svg class="e"><use href="#bonus"/></svg> Bônus</span><span><svg><use href="#descanso"/></svg> Descanso</span></div>
+<div class="mes"><div class="k pior"><div>5 faltas</div>Leo, 14 treinos e 2 <svg class="e"><use href="#bonus"/></svg></div><div class="k"><div>2 faltas</div>Fran, 18 treinos</div></div>
 </div>
 <script>
-const leo=[6,7,8,13,14,20,23,27,28],fran=[9,21],doente=[15];
-const q=(faltas,d,justif,cor)=>{const t=d%7===3?'descanso':justif.includes(d)?'doente':faltas.includes(d)?'falta':'treino';return `<i class="${t==='falta'?'f':t==='treino'?cor:''}"><svg><use href="#${t}"/></svg></i>`};
-let h='<span></span>'.repeat(4);
-for(let d=1;d<=31;d++)h+=`<div class="d">${d}${q(leo,d,doente,'l')}${q(fran,d,[],'n')}</div>`;
+// Os mesmos dados de calendario_tv.html. vazios = quadros antes do dia 1.
+const vazios=4,hoje=28,leo={7:'falta',8:'falta',13:'falta',20:'falta',27:'falta',15:'doente',9:'bonus',23:'bonus'},fran={12:'falta',21:'falta'};
+const q=(quem,d,cor)=>{const t=quem[d]||((d+vazios-1)%7>4?'descanso':d>hoje?'aberto':'treino');return `<i class="${{falta:'f',bonus:'e',treino:cor}[t]||''}"><svg><use href="#${t}"/></svg></i>`};
+let h='<span></span>'.repeat(vazios);
+for(let d=1;d<=31;d++)h+=`<div class="d">${d}${q(leo,d,'l')}${q(fran,d,'n')}</div>`;
 document.getElementById('cal').innerHTML=h;
 </script>
 </body>

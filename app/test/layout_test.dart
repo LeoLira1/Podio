@@ -70,6 +70,8 @@ void main() {
       expect(await comparar('layout', 'podio_demo', (c, w) => podio.paint(c, podio.medidas.tamanho * (w / 360))), lessThan(0.015));
       final cal = PintorCalendario(mesDemo, calendarioDemo());
       expect(await comparar('calendario', 'calendario_demo', (c, w) => cal.paint(c, cal.medidas.tamanho * (w / 360))), lessThan(0.018)); // muito texto pequeno: só bordas de letra
+      final tv = PintorCalendarioTv(mesDemo, calendarioDemo(), foco: 28);
+      expect(await comparar('calendario_tv', 'calendario_tv_demo', (c, w) => tv.paint(c, MedidasCalendarioTv.tamanho * (w / 960))), lessThan(0.012));
       for (final (id, arquivo) in [('leo', 'leo_velhinho'), ('fran', 'fran_velhinha')]) {
         expect(await comparar(arquivo, arquivo, (c, w) {
           c.scale(w / 84);

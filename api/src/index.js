@@ -1,7 +1,7 @@
 // API do Pódio (Cloudflare Worker). É a única que fala com o banco.
 import { abrirBanco } from './banco.js';
-import { calcularEstado, calcularCalendario, PESSOAS, NOMES, outra, SEMANAS_ABERTAS } from './regras.js';
-import { dataSP, somar, segundaDe, valida, mesDe, mesValido, fimDoMes } from './datas.js';
+import { calcularEstado, calcularCalendario, DIAS_UTEIS, PESSOAS, NOMES, outra, SEMANAS_ABERTAS } from './regras.js';
+import { dataSP, somar, segundaDe, fimDeSemana, valida, mesDe, mesValido, fimDoMes } from './datas.js';
 
 const MAX_ERROS = 5;
 const BLOQUEIO_MS = 15 * 60 * 1000;
@@ -153,6 +153,7 @@ async function desafiar(req, sessao, banco, agora) {
   const alvo = estado.faltas_desafiaveis[c.desafiado];
   if (!alvo) throw new Erro(409, `${NOMES[c.desafiado]} não tem falta para desafiar agora.`);
   const hoje = dataSP(agora);
+  if (d.dias === 0 && fimDeSemana(hoje)) throw new Erro(409, 'No fim de semana não dá para desafiar para hoje. Escolha outro desafio.');
   if (d.dias === 0 && dias.some((x) => x.pessoa === c.desafiado && x.data === hoje && x.tipo !== 'preguica')) throw new Erro(409, 'O dia de hoje já foi marcado. Escolha outro desafio.');
   await banco.lote([
     [`INSERT INTO {desafios} (id, desafiante, desafiado, desafio, prenda, dias, treinos, data_falta, criado_dia, criado_em)
@@ -200,7 +201,7 @@ async function mudarOpcoes(req, id, banco, agora) {
 
 async function configurar(req, banco, agora) {
   const { modo, meta } = await lerCorpo(req);
-  if (!['diario', 'meta'].includes(modo) || !Number.isInteger(meta) || meta < 1 || meta > 6) throw new Erro(400, 'Configuração inválida.');
+  if (!['diario', 'meta'].includes(modo) || !Number.isInteger(meta) || meta < 1 || meta > DIAS_UTEIS) throw new Erro(400, 'Configuração inválida.');
   await banco.lote([['INSERT OR REPLACE INTO {configuracoes} (desde, modo, meta) VALUES (?, ?, ?)', segundaDe(dataSP(agora)), modo, meta]]);
   return {};
 }
