@@ -70,6 +70,10 @@ r = await pedir('GET', '/calendario?mes=2027-03', { chave: chave.tv, agora: SEG 
 assert.deepEqual(r.calendario?.faltas, e.mes);
 console.log('ok: o calendário tem as mesmas faltas do pódio');
 
+r = await pedir('GET', '/escalada?mes=2027-03', { chave: chave.tv, agora: SEG + 2 * DIA });
+assert.deepEqual(r.escalada?.degraus, { leo: 1, fran: 3, sofa: e.mes.leo + e.mes.fran });
+console.log('ok: a Escalada tem os mesmos números');
+
 r = await pedir('POST', '/dias', { chave: chave.leo, corpo: { tipo: 'treino' }, agora: SEG + 5 * DIA });
 assert.deepEqual([r.estado.dias.leo[5], r.estado.dias.fran[5]], ['bonus', 'folga']);
 assert.equal(lugar(r.estado, 'leo').pontos, lugar(await tv(SEG + 5 * DIA), 'leo').pontos);

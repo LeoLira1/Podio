@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'demo_escalada.dart';
 import 'modelo.dart';
 
 /// Os mesmos dados do HTML aprovado. Nada daqui vai para o banco, e os pontos
@@ -88,6 +89,14 @@ Calendario calendarioDemo() {
     ],
     'faltas': {'leo': 5, 'fran': 2}, 'treinos': {'leo': 14, 'fran': 18}, 'estrelas': {'leo': 2, 'fran': 0},
   });
+}
+
+/// Antes e depois do último acontecimento, em um dos exemplos de
+/// demo_escalada.dart (calculados pela conta da API).
+(Escalada, Escalada) escaladaDemo(String caso) {
+  final (antes, depois) = escaladasDemo[caso]!;
+  Escalada ler(String t) => Escalada(jsonDecode(t) as Map<String, dynamic>);
+  return (ler(antes), ler(depois));
 }
 
 Estado _demoLeo() => Estado({

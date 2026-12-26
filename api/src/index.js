@@ -1,6 +1,6 @@
 // API do Pódio (Cloudflare Worker). É a única que fala com o banco.
 import { abrirBanco } from './banco.js';
-import { calcularEstado, calcularCalendario, DIAS_UTEIS, PESSOAS, NOMES, outra, SEMANAS_ABERTAS } from './regras.js';
+import { calcularEstado, calcularCalendario, calcularEscalada, DIAS_UTEIS, PESSOAS, NOMES, outra, SEMANAS_ABERTAS } from './regras.js';
 import { dataSP, somar, segundaDe, fimDeSemana, valida, mesDe, mesValido, fimDoMes } from './datas.js';
 
 const MAX_ERROS = 5;
@@ -77,33 +77,38 @@ async function autenticar(req, banco) {
 export async function montarEstado(banco, agora) {
   // Basta ler o que ainda pode mudar: as semanas abertas e o mês delas.
   const limite = `COALESCE((SELECT date(MAX(semana), '-${SEMANAS_ABERTAS * 7 + 45} days') FROM {titulos}), '')`;
-  const [pessoas, dias, desafios, configuracoes, titulos, opcoes] = await banco.lote([
+  const [pessoas, dias, desafios, configuracoes, titulos, opcoes, escaladas, premios] = await banco.lote([
     [`SELECT id, primeiro_login FROM {pessoas} WHERE id <> 'sofa'`],
     [`SELECT pessoa, data, tipo, marcado_em FROM {dias} WHERE data >= ${limite} ORDER BY data`],
     [`SELECT * FROM {desafios} WHERE criado_dia >= ${limite} ORDER BY criado_em`],
     ['SELECT desde, modo, meta FROM {configuracoes} ORDER BY desde'],
     ['SELECT semana, campeao, leo, fran, sofa FROM {titulos} ORDER BY semana'],
     ['SELECT id, tipo, texto, dias, treinos FROM {opcoes} WHERE apagado = 0 ORDER BY ordem, id'],
+    ['SELECT mes, vencedor, leo, fran, sofa FROM {escaladas} ORDER BY mes'],
+    ['SELECT degrau, texto FROM {premios} ORDER BY degrau'],
   ]);
-  const { estado, mudancas } = calcularEstado({ pessoas, dias, desafios, configuracoes, titulos, opcoes }, agora);
-  if (mudancas.length) {
-    await banco.lote(mudancas.map((t) => ['INSERT OR REPLACE INTO {titulos} (semana, campeao, leo, fran, sofa) VALUES (?, ?, ?, ?, ?)', t.semana, t.campeao, t.leo, t.fran, t.sofa]));
+  const { estado, mudancas, mudancasMes } = calcularEstado({ pessoas, dias, desafios, configuracoes, titulos, opcoes, escaladas, premios }, agora);
+  if (mudancas.length || mudancasMes.length) {
+    await banco.lote([...mudancas.map((t) => ['INSERT OR REPLACE INTO {titulos} (semana, campeao, leo, fran, sofa) VALUES (?, ?, ?, ?, ?)', t.semana, t.campeao, t.leo, t.fran, t.sofa]),
+    ...mudancasMes.map((m) => ['INSERT OR REPLACE INTO {escaladas} (mes, vencedor, leo, fran, sofa) VALUES (?, ?, ?, ?, ?)', m.mes, m.vencedor, m.leo, m.fran, m.sofa])]);
   }
   return estado;
 }
 
-async function montarCalendario(mes, banco, agora) {
+/** Tudo o que o calendário e a Escalada de um mês precisam ler. */
+async function lerMes(mes, banco, agora) {
   if (!mesValido(mes) || mes > mesDe(dataSP(agora))) throw new Erro(400, 'Esse mês não existe no calendário.');
   // Folga dos dois lados: semanas que cruzam o mês e desafios que começaram ou terminaram fora dele.
   const [de, ate] = [somar(`${mes}-01`, -75), somar(fimDoMes(mes), 75)];
-  const [pessoas, dias, desafios, configuracoes, [{ primeiro }]] = await banco.lote([
+  const [pessoas, dias, desafios, configuracoes, [{ primeiro }], premios] = await banco.lote([
     [`SELECT id, primeiro_login FROM {pessoas} WHERE id <> 'sofa'`],
     ['SELECT pessoa, data, tipo, marcado_em FROM {dias} WHERE data BETWEEN ? AND ?', de, ate],
     ['SELECT * FROM {desafios} WHERE criado_dia BETWEEN ? AND ? ORDER BY criado_em', somar(de, 14), somar(ate, -60)],
     ['SELECT desde, modo, meta FROM {configuracoes} ORDER BY desde'],
     ['SELECT MIN(data) AS primeiro FROM {dias}'],
+    ['SELECT degrau, texto FROM {premios} ORDER BY degrau'],
   ]);
-  return calcularCalendario({ pessoas, dias, desafios, configuracoes, primeiroRegistro: primeiro }, mes, agora);
+  return { pessoas, dias, desafios, configuracoes, premios, primeiroRegistro: primeiro };
 }
 
 async function marcarDia(req, sessao, banco, agora) {
@@ -174,6 +179,13 @@ function lerOpcao(c, tipo) {
   return [texto, dias, treinos];
 }
 
+async function mudarPremio(req, degrau, banco) {
+  const [texto] = lerOpcao(await lerCorpo(req), 'prenda');
+  const [ok] = await banco.lote([['UPDATE {premios} SET texto = ? WHERE degrau = ? RETURNING degrau', texto, degrau]]);
+  if (!ok.length) throw new Erro(404, 'Esse prêmio não existe.');
+  return {};
+}
+
 async function mudarOpcoes(req, id, banco, agora) {
   if (req.method === 'POST' && !id) {
     const c = await lerCorpo(req);
@@ -221,14 +233,21 @@ async function rotear(req, env, banco, agora) {
     return responder({ ok: true });
   }
   if (rota === 'GET /calendario') {
-    return responder({ quem: sessao.quem, agora, calendario: await montarCalendario(searchParams.get('mes'), banco, agora) });
+    const mes = searchParams.get('mes');
+    return responder({ quem: sessao.quem, agora, calendario: calcularCalendario(await lerMes(mes, banco, agora), mes, agora) });
+  }
+  if (rota === 'GET /escalada') {
+    const mes = searchParams.get('mes');
+    return responder({ quem: sessao.quem, agora, escalada: calcularEscalada(await lerMes(mes, banco, agora), mes, agora) });
   }
   let resultado;
+  const premio = /^\/premios\/(\d{1,2})$/.exec(pathname);
   const opcao = /^\/opcoes(?:\/([\w-]{1,40}))?$/.exec(pathname);
   if (rota === 'GET /estado') resultado = {};
   else if (rota === 'POST /dias') resultado = await marcarDia(req, sessao, banco, agora);
   else if (rota === 'POST /desafios') resultado = await desafiar(req, sessao, banco, agora);
   else if (rota === 'PUT /configuracoes') resultado = await configurar(req, banco, agora);
+  else if (premio && req.method === 'PUT') resultado = await mudarPremio(req, Number(premio[1]), banco);
   else if (opcao && (req.method === 'POST' ? !opcao[1] : ['PUT', 'DELETE'].includes(req.method) && opcao[1])) resultado = await mudarOpcoes(req, opcao[1], banco, agora);
   else throw new Erro(404, 'Endereço não encontrado.');
   return responder({ ...resultado, quem: sessao.quem, agora, estado: await montarEstado(banco, agora) });

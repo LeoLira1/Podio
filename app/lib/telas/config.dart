@@ -33,6 +33,12 @@ class ConfigTela extends StatelessWidget {
         vao,
         Botao.texto('Lista de prendas', aoTocar: () => abrir<void>(context, const ListaTela('prenda'))),
         vao,
+        Botao.texto('Prêmios da Escalada', aoTocar: () => abrir<void>(context, const ListaTela('premio'))),
+        vao,
+        if (c.tv) ...[
+          Botao.texto('Abrir a Escalada sozinha: ${c.escaladaSozinha ? 'sim' : 'não'}', marcado: c.escaladaSozinha, aoTocar: () => c.escolherEscaladaSozinha(!c.escaladaSozinha)),
+          vao,
+        ],
       ],
       Botao.texto(
         c.demo ? 'Sair da demonstração' : 'Modo demonstração',
@@ -103,7 +109,18 @@ class ListaTela extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final itens = Escopo.de(context).estado?.opcoes(tipo) ?? [];
+    final e = Escopo.de(context).estado;
+    if (tipo == 'premio') {
+      return Tela(titulo: 'Prêmios da Escalada', filhos: [
+        if (e?.premios.isEmpty ?? true) const Texto('Conecte à internet para ver os prêmios.'),
+        for (final (i, p) in (e?.premios ?? []).indexed)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Botao.texto('${p['degrau'] == 16 ? 'Topo' : '${p['degrau']} degraus'}: ${p['texto']}', autofoco: i == 0, aoTocar: () => abrir<void>(context, EditarTela(tipo, item: p))),
+          ),
+      ]);
+    }
+    final itens = e?.opcoes(tipo) ?? [];
     return Tela(titulo: tipo == 'desafio' ? 'Lista de desafios' : 'Lista de prendas', filhos: [
       Botao.texto('+ Adicionar', autofoco: true, cor: amarelo, texto: const Color(0xFF412402), aoTocar: () => abrir<void>(context, EditarTela(tipo))),
       for (final o in itens)
@@ -147,8 +164,9 @@ class _EditarTelaState extends State<EditarTela> {
   Widget build(BuildContext context) {
     final c = Escopo.ler(context);
     final desafio = widget.tipo == 'desafio';
+    final premio = widget.tipo == 'premio';
     final id = widget.item?['id'] as String?;
-    return Tela(titulo: desafio ? 'Desafio' : 'Prenda', filhos: [
+    return Tela(titulo: desafio ? 'Desafio' : premio ? 'Prêmio' : 'Prenda', filhos: [
       // Dentro do campo, as setas do controle precisam sair dele.
       CallbackShortcuts(
         bindings: {
@@ -157,12 +175,12 @@ class _EditarTelaState extends State<EditarTela> {
         },
         child: TextField(
           controller: _texto,
-          autofocus: id == null,
+          autofocus: widget.item == null,
           maxLength: 30,
           textInputAction: TextInputAction.done,
           style: const TextStyle(fontSize: 20, color: claro),
           decoration: InputDecoration(
-            hintText: desafio ? 'ex.: treinar amanhã' : 'ex.: lavar a louça',
+            hintText: desafio ? 'ex.: treinar amanhã' : premio ? 'ex.: café na cama' : 'ex.: lavar a louça',
             hintStyle: const TextStyle(color: apagado),
             filled: true, fillColor: cinza,
             focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Colors.white, width: 4)),
@@ -183,7 +201,7 @@ class _EditarTelaState extends State<EditarTela> {
         const Texto('O app confere sozinho: conta os treinos marcados dentro do prazo.', tamanho: 15),
       ],
       vao,
-      Botao.texto('Salvar', cor: verde, aoTocar: () => _fazer(c.salvarOpcao(id, {
+      Botao.texto('Salvar', cor: verde, aoTocar: () => _fazer(premio ? c.salvarPremio(widget.item!['degrau'] as int, _texto.text) : c.salvarOpcao(id, {
         'tipo': widget.tipo, 'texto': _texto.text, if (desafio) ...{'dias': _dias, 'treinos': _treinos},
       }))),
       if (id != null) ...[

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calcularEstado, calcularCalendario } from '../src/regras.js';
+import { calcularEstado, calcularCalendario, calcularEscalada } from '../src/regras.js';
 import * as F from '../src/frases.js';
 import { somar, fimDoMes } from '../src/datas.js';
 
@@ -295,4 +295,100 @@ test('frases: pelo menos 20 por situação, curtas e diferentes a cada dia', () 
     assert.notEqual(t, antes);
     antes = t;
   }
+});
+
+// ------------------------------------------------------------- Escalada
+
+const esc = (mes, agora, dias = [], extra = {}) => {
+  const { login = `${mes}-01`, ...resto } = extra;
+  return calcularEscalada({ pessoas: ['leo', 'fran'].map((id) => ({ id, primeiro_login: login })), dias, desafios: [], configuracoes: [], ...resto }, mes, agora);
+};
+const uteis = (mes) => Array.from({ length: Number(fimDoMes(mes).slice(8)) }, (_, i) => `${mes}-${String(i + 1).padStart(2, '0')}`).filter((d) => new Date(d).getUTCDay() % 6);
+const treinou = (p, ds) => ds.map((d) => reg(p, d));
+
+test('escalada: treino sobe 1, falta sobe o Sofá, desafio cumprido sobe 1 extra, resto não mexe', () => {
+  const dias = [reg('leo', '2027-03-01'), reg('leo', '2027-03-03'), reg('leo', '2027-03-04', 'doente'), reg('leo', '2027-03-05', 'viagem'), reg('leo', '2027-03-06'), ...treinou('fran', uteis('2027-03').slice(0, 5))];
+  const e = esc('2027-03', as('2027-03-07'), dias, { desafios: [desafio({ data_falta: '2027-03-02', criado_dia: '2027-03-02' })] });
+  assert.deepEqual(e.degraus, { leo: 3, fran: 5, sofa: 1 });
+  assert.deepEqual(e.dias[2].cumpridos, ['leo']);
+  assert.deepEqual(e.dias[1].desafios, [{ desafiante: 'fran', desafiado: 'leo', desafio: 'treinar amanhã' }]);
+  assert.deepEqual([e.estrelas, e.alcancados], [{ leo: 1, fran: 0 }, { leo: [], fran: [4] }]);
+  assert.equal(e.vencedor, null);
+  assert.deepEqual(e.dias.at(-1).degraus, e.degraus); // dias futuros não mexem em ninguém
+});
+
+test('escalada: os números são os mesmos do calendário e do pódio, todo dia', () => {
+  const dias = uteis('2027-04').flatMap((d, i) => [i % 3 && reg('leo', d), i % 4 !== 1 && reg('fran', d, i % 5 ? 'treino' : 'viagem')]).filter(Boolean).concat(reg('leo', '2027-04-10'));
+  for (const modo of ['diario', 'meta']) {
+    const o = { login: '2027-04-01', configuracoes: [{ desde: '2027-03-29', modo, meta: 4 }] };
+    for (let d = '2027-04-01'; d <= '2027-05-02'; d = somar(d, 1)) {
+      const ate = dias.filter((x) => x.data <= d);
+      const [e, c] = [esc('2027-04', as(d), ate, o), cal('2027-04', as(d), ate, o)];
+      assert.deepEqual([e.degraus.leo, e.degraus.fran, e.degraus.sofa], [Math.min(16, c.treinos.leo), Math.min(16, c.treinos.fran), Math.min(16, c.faltas.leo + c.faltas.fran)], `${modo} ${d}`);
+      assert.deepEqual([e.estrelas, e.dias.map((x) => x.leo)], [c.estrelas, c.dias.map((x) => x.leo)]);
+      if (d < '2027-05') assert.deepEqual(calc(as(d), ate, o).estado.mes, c.faltas);
+    }
+  }
+});
+
+test('escalada: vence quem chega primeiro ao topo, e isso não muda depois', () => {
+  const u = uteis('2027-03');
+  const leo = treinou('leo', u.slice(0, 16)), fran = treinou('fran', [...u.slice(0, 5), ...u.slice(6, 20)]);
+  let e = esc('2027-03', as('2027-03-31'), [...leo, ...fran]);
+  assert.deepEqual([e.vencedor, e.venceu_em, e.degraus.leo, e.degraus.fran], ['leo', u[15], 16, 16]);
+  // No mesmo dia: vencem juntos.
+  e = esc('2027-03', as(u[15]), [...leo, ...treinou('fran', u.slice(0, 16))]);
+  assert.deepEqual([e.vencedor, e.venceu_em], ['empate', u[15]]);
+  // Corrigir um dia recalcula.
+  e = esc('2027-03', as(u[15]), [...leo.slice(1), ...treinou('fran', u.slice(0, 10))]);
+  assert.deepEqual([e.vencedor, e.degraus.leo], [null, 15]);
+  // Os dois faltando, o Sofá sobe 2 por dia. Chegando junto, a pessoa ganha.
+  e = esc('2027-03', as(somar(u[8], 0)), []);
+  assert.deepEqual([e.vencedor, e.degraus.sofa], ['sofa', 16]);
+  const junto = [reg('leo', u[0]), ...treinou('leo', u.slice(1, 16))];
+  e = esc('2027-03', as('2027-03-31'), junto);
+  assert.deepEqual([e.vencedor, e.dias.find((d) => d.data === u[15]).degraus], ['leo', { leo: 16, fran: 0, sofa: 16 }]);
+});
+
+test('escalada: ninguém no topo, vence o mais alto no fim do mês', () => {
+  const u = uteis('2027-03');
+  const viagem = (p, ds) => ds.map((d) => reg(p, d, 'viagem'));
+  const de = (l, f, hoje) => esc('2027-03', as(hoje), [...treinou('leo', u.slice(0, l)), ...viagem('leo', u.slice(l)), ...treinou('fran', u.slice(0, f)), ...viagem('fran', u.slice(f))]);
+  assert.equal(de(5, 3, '2027-03-31').vencedor, null);
+  assert.deepEqual([de(5, 3, '2027-04-01').vencedor, de(5, 3, '2027-04-01').venceu_em], ['leo', '2027-03-31']);
+  assert.equal(de(4, 4, '2027-04-01').vencedor, 'empate');
+  assert.equal(de(0, 0, '2027-04-01').vencedor, null);
+  // 3 treinos e 3 faltas do Leo: empate com o Sofá, a pessoa fica na frente.
+  const e = esc('2027-03', as('2027-04-01'), [...treinou('leo', u.slice(0, 3)), ...viagem('leo', u.slice(6)), ...viagem('fran', u)]);
+  assert.deepEqual([e.degraus, e.vencedor], [{ leo: 3, fran: 0, sofa: 3 }, 'leo']);
+});
+
+test('escalada: dezembro de 2026 é aquecimento; cada mês começa do zero, com virada de ano', () => {
+  const dias = [...treinou('leo', uteis('2026-12')), ...treinou('leo', uteis('2027-01').slice(0, 2)), reg('fran', '2027-01-01')];
+  const o = { login: '2026-12-01' };
+  const dez = esc('2026-12', as('2027-01-05'), dias, o);
+  assert.deepEqual([dez.aquecimento, dez.vencedor, dez.degraus.leo], [true, null, 16]);
+  const jan = esc('2027-01', as('2027-01-04'), dias, o);
+  assert.deepEqual([jan.aquecimento, jan.degraus], [false, { leo: 2, fran: 1, sofa: 0 }]);
+  assert.deepEqual(calc(as('2027-01-05'), dias, { login: '2026-12-01' }).mudancasMes, []);
+  // Meses de 4, 5 e 6 semanas.
+  for (const [mes, n] of [['2027-02', 28], ['2027-01', 31], ['2027-05', 31]]) assert.equal(esc(mes, as(`${mes}-20`)).dias.length, n);
+});
+
+test('escalada: velhinho com 3 faltas na semana, até o domingo', () => {
+  const e = esc('2027-03', as('2027-03-31'), [], {});
+  assert.deepEqual([S[1], S[2], S[6], '2027-03-15'].map((d) => e.dias[Number(d.slice(8)) - 1].velhinhos), [[], ['leo', 'fran'], ['leo', 'fran'], []]);
+});
+
+test('vencedor do mês entra em Títulos e muda se um dia for corrigido', () => {
+  const u = uteis('2027-03');
+  const dias = [...treinou('leo', u), ...treinou('fran', u.slice(0, 10))];
+  const o = { login: '2027-03-01' };
+  assert.deepEqual(calc(as('2027-03-10'), dias.filter((d) => d.data < '2027-03-11'), o).estado.titulos.meses, []);
+  assert.equal(calc(as('2027-03-31'), dias, o).estado.titulos.meses[0].vencedor, 'leo'); // chegou ao topo
+  const e = calc(as('2027-04-02'), dias, o);
+  assert.deepEqual(e.mudancasMes, [{ mes: '2027-03', vencedor: 'leo', leo: 16, fran: 10, sofa: 13 }]);
+  assert.deepEqual(calc(as('2027-04-02'), dias, { ...o, escaladas: e.mudancasMes }).mudancasMes, []);
+  const c = calc(as('2027-04-02'), [...treinou('leo', u.slice(0, 15)), ...treinou('fran', u.slice(0, 16)), reg('leo', u[15], 'doente')], { ...o, escaladas: e.mudancasMes });
+  assert.equal(c.mudancasMes[0].vencedor, 'fran');
 });

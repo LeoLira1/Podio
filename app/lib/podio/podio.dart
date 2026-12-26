@@ -7,12 +7,15 @@ import 'pintor.dart';
 /// O pódio na tela. Quando o estado muda, anima a partir do último desenhado e
 /// termina no layout aprovado.
 class Podio extends StatefulWidget {
-  const Podio({super.key, required this.controle, required this.medidas, this.foco = false, this.aoTocar});
+  const Podio({super.key, required this.controle, required this.medidas, this.foco = false, this.aoTocar, this.aoParar});
 
   final Controle controle;
   final Medidas medidas;
   final bool foco;
   final VoidCallback? aoTocar;
+
+  /// Chamado quando chega um estado e o pódio não está (ou não está mais) animando.
+  final VoidCallback? aoParar;
 
   @override
   State<Podio> createState() => _PodioState();
@@ -61,6 +64,7 @@ class _PodioState extends State<Podio> with SingleTickerProviderStateMixin {
     final antes = _atual ?? novo;
     if (identical(antes, novo)) {
       setState(() {});
+      if (!_anima.isAnimating) widget.aoParar?.call();
       return;
     }
     if (_anima.isAnimating) return; // ao terminar, confere de novo
@@ -78,6 +82,7 @@ class _PodioState extends State<Podio> with SingleTickerProviderStateMixin {
       });
     }
     widget.controle.pintou(novo);
+    if (!m.animar) widget.aoParar?.call();
   }
 
   @override

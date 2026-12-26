@@ -28,6 +28,21 @@ Só a API fala com o banco, e só ela calcula pontos, faltas e ordem.
 - Desafio cumprido devolve 10 pontos e tira 10 do Sofá, na semana em que foi cumprido. Fim de semana
   não gasta o prazo: "amanhã" lançado de sexta a domingo vale para segunda.
 
+### Escalada do mês
+
+Uma montanha de 16 degraus (`TOPO` em `api/src/regras.js`), com acampamentos em 4, 8 e 12. A conta é a
+mesma do pódio e do calendário, em `GET /escalada?mes=AAAA-MM`.
+
+- Treino de segunda a sexta sobe 1. Falta sobe o Sofá. Desafio cumprido sobe 1 extra. Ninguém desce,
+  a não ser que um dia seja corrigido. Fim de semana só dá estrela.
+- Vence quem chegar primeiro ao topo, ou quem estiver mais alto no fim do mês. Leo e Fran podem vencer
+  juntos; empatados com o Sofá, ganham dele. Dezembro de 2026 é aquecimento, sem vencedor.
+- Na TV: seta para a esquerda no pódio. OK toca e pausa o filme do mês. Depois de um treino ou de uma
+  falta ela abre sozinha por uns 12 segundos (dá para desligar em Configurações).
+- No celular: botão "Escalada". Deitado, ocupa a tela toda.
+- Os prêmios são trocados em Configurações; as bandeiras de cada mês ficam em Títulos.
+- Os exemplos da demonstração são gerados por `node api/scripts/escalada_demo.mjs`, com a conta da API.
+
 ## Segredos (Settings → Secrets and variables → Actions)
 
 | Nome | O que é |
@@ -46,5 +61,6 @@ Para publicar de novo à mão: **Actions → Testar e publicar o Pódio → Run 
 ## Layout
 
 `docs/layout.html` é o layout aprovado, usado no celular. `docs/calendario.html` é o do calendário
-no celular e `docs/calendario_tv.html`, o da TV. Um teste compara o app com os três.
+no celular e `docs/calendario_tv.html`, o da TV. `docs/escalada.html` é o da Escalada.
+Um teste compara o app com os quatro (as imagens saem de `node docs/gerar_imagens.js`).
 Na TV, as mesmas peças ficam deitadas para preencher a tela (`medidasTv` em `app/lib/podio/pintor.dart`).

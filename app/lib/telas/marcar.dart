@@ -7,6 +7,7 @@ import '../modelo.dart';
 import '../podio/desenhos.dart';
 import 'calendario.dart';
 import 'desafio.dart';
+import 'escalada.dart';
 import 'config.dart';
 import 'inicio.dart';
 import 'pecas.dart';
@@ -66,7 +67,7 @@ class _BotoesMarcarState extends State<BotoesMarcar> {
         ]),
       ),
       vao,
-      if (!tv) ...[const BotaoCalendario(), vao],
+      if (!tv) ...[const BotaoCalendario(), vao, const BotaoEscalada(), vao],
       Row(children: [
         for (final tipo in ['doente', 'viagem', if (!descanso) 'preguica']) ...[
           if (tipo != 'doente') vao,

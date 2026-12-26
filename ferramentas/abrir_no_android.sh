@@ -25,6 +25,10 @@ for i in 1 2 3 4 5; do adb shell input keyevent DPAD_DOWN; sleep 0.5; done
 foto tv_2_foco
 adb shell input keyevent DPAD_CENTER; sleep 2; adb shell input keyevent DPAD_CENTER; sleep 9; foto tv_3_podio
 adb shell input keyevent DPAD_RIGHT; sleep 2; foto tv_calendario; adb shell input keyevent BACK; sleep 2
+adb shell input keyevent DPAD_LEFT; sleep 4; foto tv_escalada
+adb shell input keyevent DPAD_CENTER; sleep 12; foto tv_escalada_filme
+vivo "Escalada na TV"
+adb shell input keyevent BACK; sleep 2
 adb shell input keyevent DPAD_DOWN; sleep 2; foto tv_4_quem
 adb shell input keyevent DPAD_CENTER; sleep 2; foto tv_5_pessoa
 adb shell input keyevent BACK; sleep 1; adb shell input keyevent BACK; sleep 2; foto tv_6_volta

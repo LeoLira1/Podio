@@ -369,7 +369,7 @@ class PintorPodio extends CustomPainter {
     pintarCaixa(canvas, r, const Color(0xFFFAC775), medidas.raio);
     const cor = Color(0xFF412402);
     var linhas = e.botao.split('\n');
-    if (linhas.length == 1 && _medir(linhas.first, fonte, FontWeight.w500, cor).width > medidas.quebrarBotao) {
+    if (linhas.length == 1 && medir(linhas.first, fonte, FontWeight.w500, cor).width > medidas.quebrarBotao) {
       // Texto comprido: duas linhas dentro da mesma caixa.
       final corte = linhas.first.indexOf(' ou ');
       if (corte > 0) {
@@ -399,7 +399,7 @@ class PintorPodio extends CustomPainter {
   static void pintarCaixa(Canvas c, Rect r, Color cor, double raio) =>
       c.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(raio)), Paint()..color = cor);
 
-  static TextPainter _medir(String texto, double tamanho, FontWeight peso, Color cor) => TextPainter(
+  static TextPainter medir(String texto, double tamanho, FontWeight peso, Color cor) => TextPainter(
     text: TextSpan(
       text: texto,
       style: TextStyle(fontFamily: 'OpenSans', fontSize: tamanho, fontWeight: peso, color: cor),
@@ -409,7 +409,7 @@ class PintorPodio extends CustomPainter {
   )..layout();
 
   static double largura(String texto, double tamanho, FontWeight peso) {
-    final p = _medir(texto, tamanho, peso, _branco);
+    final p = medir(texto, tamanho, peso, _branco);
     final w = p.width;
     p.dispose();
     return w;
@@ -420,7 +420,7 @@ class PintorPodio extends CustomPainter {
     Canvas c, String texto, Offset centro, double tamanho, Color cor, {
     FontWeight peso = FontWeight.w500, double max = double.infinity, bool esquerda = false,
   }) {
-    final p = _medir(texto, tamanho, peso, cor);
+    final p = medir(texto, tamanho, peso, cor);
     final escala = math.min(1.0, max / p.width);
     c.save();
     c.translate(centro.dx, centro.dy);
@@ -435,7 +435,7 @@ class PintorPodio extends CustomPainter {
     Canvas c, String texto, double x, double y, double tamanho, Color cor, {
     FontWeight peso = FontWeight.w500,
   }) {
-    final p = _medir(texto, tamanho, peso, cor);
+    final p = medir(texto, tamanho, peso, cor);
     p.paint(c, Offset(x - p.width / 2, y - p.computeDistanceToActualBaseline(TextBaseline.alphabetic)));
     p.dispose();
   }

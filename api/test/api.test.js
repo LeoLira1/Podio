@@ -26,7 +26,7 @@ async function ambiente(env = {}) {
 
 test('sem entrar, ninguém vê nem muda nada', async () => {
   const { pedir } = await ambiente();
-  for (const [m, r] of [['GET', '/estado'], ['GET', '/calendario?mes=2027-03'], ['POST', '/dias'], ['POST', '/desafios'], ['PUT', '/configuracoes'], ['POST', '/opcoes'], ['DELETE', '/opcoes/d1']]) {
+  for (const [m, r] of [['GET', '/estado'], ['GET', '/calendario?mes=2027-03'], ['GET', '/escalada?mes=2027-03'], ['PUT', '/premios/4'], ['POST', '/dias'], ['POST', '/desafios'], ['PUT', '/configuracoes'], ['POST', '/opcoes'], ['DELETE', '/opcoes/d1']]) {
     assert.equal((await pedir(m, r)).status, 401, r);
   }
   assert.equal((await pedir('GET', '/estado', { chave: 'a'.repeat(64) })).status, 401);
@@ -155,6 +155,25 @@ test('calendário: os números batem com o pódio e o desafio aparece no dia', a
   assert.deepEqual(c.dias.filter((d) => d.desafios.length).map((d) => d.data), ['2027-03-08', '2027-03-09', '2027-03-10']);
   assert.equal(c.dias[9].desafios[0].situacao, 'cumprido');
   for (const m of ['2027-04', '2027-13', 'x', '']) assert.equal((await pedir('GET', `/calendario?mes=${m}`, { chave: leo, agora })).status, 400);
+});
+
+test('escalada: rota, prêmios e vencedor gravado', async () => {
+  const { pedir, entrar, db } = await ambiente();
+  const tv = await entrar('tv', SEG - 7 * DIA);
+  for (const quem of ['leo', 'fran']) await entrar(quem, SEG - 7 * DIA);
+  await pedir('POST', '/dias', { chave: tv, corpo: { pessoa: 'fran', tipo: 'treino' } });
+  let r = await pedir('GET', '/escalada?mes=2027-03', { chave: tv });
+  const { estado } = await pedir('GET', '/estado', { chave: tv });
+  assert.deepEqual(r.escalada.degraus, { leo: 0, fran: 1, sofa: estado.mes.leo + estado.mes.fran });
+  assert.deepEqual(r.escalada.premios.map((p) => [p.degrau, p.texto]), [[4, 'Escolher o filme'], [8, 'Café na cama'], [12, 'Folga da louça'], [16, 'Prêmio à escolha']]);
+  assert.equal((await pedir('PUT', '/premios/8', { chave: tv, corpo: { texto: 'x'.repeat(31) } })).status, 400);
+  assert.equal((await pedir('PUT', '/premios/9', { chave: tv, corpo: { texto: 'x' } })).status, 404);
+  r = await pedir('PUT', '/premios/8', { chave: tv, corpo: { texto: ' Jantar  fora ' } });
+  assert.equal(r.estado.premios[1].texto, 'Jantar fora');
+  assert.equal((await pedir('GET', '/escalada?mes=2027-04', { chave: tv })).status, 400);
+  assert.equal((await pedir('GET', '/escalada?mes=2027-03')).status, 401);
+  await pedir('GET', '/estado', { chave: tv, agora: SEG + 25 * DIA });
+  assert.deepEqual({ ...db.prepare('SELECT mes, vencedor FROM escaladas').get() }, { mes: '2027-03', vencedor: 'sofa' });
 });
 
 test('listas e configurações', async () => {

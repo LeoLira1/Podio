@@ -263,6 +263,7 @@ void desenharX(Canvas c, {double opacidade = 1}) => c.drawPath(
 
 /// Ícones de 24 x 24 da grade da semana.
 const icones = {
+  'montanha': 'M3 20l7 -13l4 7l2 -3l5 9zM10 7v-5l5 2l-5 2',
   'treino': 'M5 12l5 5l10 -10',
   'falta': 'M18 6l-12 12M6 6l12 12',
   'folga':

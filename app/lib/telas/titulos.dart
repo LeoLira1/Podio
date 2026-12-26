@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../modelo.dart';
+import '../podio/calendario.dart' show nomeDoMes;
 import '../podio/desenhos.dart';
+import 'escalada.dart';
 import 'marcar.dart';
 import 'pecas.dart';
 
@@ -18,6 +20,7 @@ class TitulosTela extends StatelessWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Botao(altura: 52, autofoco: primeira, aoTocar: () {}, child: Row(children: filhos)),
     );
+    final escaladas = e.escaladas;
     return Tela(titulo: 'Semanas vencidas', filhos: [
       Row(children: [
         for (final id in ['leo', 'fran', 'sofa'])
@@ -30,15 +33,25 @@ class TitulosTela extends StatelessWidget {
           ),
       ]),
       vao,
+      const Texto('Bandeiras da Escalada', tamanho: 20, cor: claro),
+      if (escaladas.isEmpty) const Texto('Quem vencer a montanha do mês ganha uma bandeira aqui.'),
+      for (final (i, m) in escaladas.indexed)
+        linha(primeira: i == 0, [
+          Expanded(child: Text(nomeDoMes(m['mes'] as String))),
+          for (final id in vencedores(m['vencedor'])) Bandeira(id),
+          vao,
+          Text(m['vencedor'] == 'empate' ? 'Leo e Fran' : nomes[m['vencedor']] ?? 'sem vencedor', style: const TextStyle(fontSize: 16)),
+        ]),
+      const Texto('Semanas', tamanho: 20, cor: claro),
       if (e.semanas.isEmpty) const Texto('O primeiro campeão sai no fim da primeira semana.'),
       for (final (i, s) in e.semanas.indexed)
-        linha(primeira: i == 0, [
+        linha(primeira: i == 0 && escaladas.isEmpty, [
           Expanded(child: Text('${curto(s['semana'] as String)}: ${s['campeao'] == 'empate' ? 'Leo e Fran' : nomes[s['campeao']] ?? 'sem campeão'}')),
           Text('Leo ${s['leo']} · Fran ${s['fran']} · Sofá ${s['sofa']}', style: const TextStyle(fontSize: 14, color: apagado)),
         ]),
       if (e.desafios.isNotEmpty) const Texto('Últimos desafios', tamanho: 20, cor: claro),
       for (final (i, d) in e.desafios.indexed)
-        linha(primeira: i == 0 && e.semanas.isEmpty, [
+        linha(primeira: i == 0 && e.semanas.isEmpty && escaladas.isEmpty, [
           Expanded(child: Text('${nomes[d['desafiado']]}: ${d['desafio']}', style: const TextStyle(fontSize: 16))),
           vao,
           Flexible(

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -6,7 +7,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:podio/demo.dart';
 import 'package:podio/podio/calendario.dart';
+import 'package:podio/podio/cenas.dart';
 import 'package:podio/podio/desenhos.dart';
+import 'package:podio/podio/escalada.dart';
+import 'package:podio/podio/montanha.dart';
 import 'package:podio/podio/pintor.dart';
 
 /// Compara o pódio em modo demonstração com a imagem do HTML aprovado
@@ -79,5 +83,47 @@ void main() {
         }), lessThan(0.01));
       }
     });
+  });
+
+  /// As mesmas cenas do modelo aprovado, com o mesmo sorteio.
+  test('Escalada igual ao HTML aprovado', () async {
+    final modelo = jsonDecode(await File('../docs/escalada_cenas.json').readAsString()) as Map<String, dynamic>;
+    const nome = {'L': 'leo', 'F': 'fran', 'S': 'sofa', 'G': 'grupo', 'T': 'topo'};
+    Map<String, T> por<T>(Object? m) => {for (final e in (m as Map).entries) nome[e.key]!: e.value as T};
+    List<String> ids(Object? v) => [for (final k in v is List ? v : [?v]) nome[k]!];
+    final cenas = [
+      for (final b in (modelo['cenas'] as List).cast<Map<String, dynamic>>())
+        Cena(
+          dura: (b['d'] as num).toDouble(),
+          de: por<num>(b['de']),
+          para: por<num>(b['pa']),
+          quando: {for (final e in por<List>(b['j']).entries) e.key: ((e.value[0] as num).toDouble(), (e.value[1] as num).toDouble())},
+          poses: por<String>(b['est']),
+          foco: nome[b['foco']]!,
+          zoom: (b['z'] as num).toDouble(),
+          manchete: b['msg'],
+          cor: CorManchete.values['vrap'.indexOf(b['cor'])],
+          dia: b['dia'],
+          ceu: (b['t'] as num).toDouble(),
+          abertura: b['intro'] == 1,
+          corre: b['corre'] == 1,
+          fogos: b['fogo'] == 1,
+          faltou: ids(b['falta']),
+          estrelas: ids(b['estrela']),
+          premio: ids(b['premio']),
+          fala: b['fala'] == null ? null : (nome[b['fala'][0]]!, b['fala'][1]),
+          vitoria: b['vit'] == 1 ? 'fran' : null,
+        ),
+    ];
+    await Cenario.unico.preparar();
+    final motor = MotorEscalada(acaso: Sorteio(12345).call, maxParticulas: 560)..filme(cenas);
+    final pintor = PintorEscalada(motor, Cenario.unico);
+    var feitos = 0;
+    for (final (i, n) in (modelo['passos'] as List).cast<int>().indexed) {
+      for (; feitos < n; feitos++) {
+        motor.passo(1 / 40);
+      }
+      expect(await comparar('escalada_${i + 1}', 'escalada_${i + 1}', (c, w) => pintor.paint(c, const Size(960, 540) * (w / 960))), lessThan(0.006));
+    }
   });
 }

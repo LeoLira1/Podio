@@ -10,6 +10,7 @@ import '../podio/podio.dart';
 import 'calendario.dart';
 import 'config.dart';
 import 'entrar.dart';
+import 'escalada.dart';
 import 'marcar.dart';
 import 'pecas.dart';
 import 'titulos.dart';
@@ -64,7 +65,7 @@ class PodioCelular extends StatelessWidget {
 }
 
 /// TV: o pódio preenche a tela. OK abre o desafio; cima ou baixo, "Quem é
-/// você?"; direita, o calendário.
+/// você?"; direita, o calendário; esquerda, a Escalada.
 class PodioTv extends StatefulWidget {
   const PodioTv({super.key});
 
@@ -82,6 +83,20 @@ class _PodioTvState extends State<PodioTv> {
     super.dispose();
   }
 
+  /// Depois da animação do pódio, mostra a subida na Escalada e volta. Com
+  /// alguém mexendo no controle, espera.
+  void _subida() {
+    final c = Escopo.ler(context);
+    if (c.subida == null && c.vitoriaNova == null || c.demo) return;
+    if (!c.escaladaSozinha) return c.viuSubida();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _foco || !(ModalRoute.of(context)?.isCurrent ?? false)) return;
+      final de = c.subida;
+      if (de == null && c.vitoriaNova == null) return;
+      abrir<void>(context, EscaladaTela(de: de, sozinha: true));
+    });
+  }
+
   KeyEventResult _tecla(FocusNode _, KeyEvent e) {
     final k = e.logicalKey;
     final ok = {LogicalKeyboardKey.select, LogicalKeyboardKey.enter, LogicalKeyboardKey.numpadEnter, LogicalKeyboardKey.gameButtonA}.contains(k);
@@ -92,10 +107,14 @@ class _PodioTvState extends State<PodioTv> {
       // O contorno aparece enquanto mexem no controle e depois some, para a
       // tela voltar ao desenho aprovado.
       _t?.cancel();
-      _t = Timer(const Duration(seconds: 5), () => setState(() => _foco = false));
+      _t = Timer(const Duration(seconds: 5), () {
+        setState(() => _foco = false);
+        _subida();
+      });
       setState(() => _foco = true);
       if (ok) abrirDesafio(context);
       if (k == LogicalKeyboardKey.arrowRight) abrirCalendario(context);
+      if (k == LogicalKeyboardKey.arrowLeft) abrirEscalada(context);
       if (vertical) abrir<void>(context, const QuemTela());
     }
     return KeyEventResult.handled;
@@ -114,7 +133,7 @@ class _PodioTvState extends State<PodioTv> {
               ? const Texto('Buscando os dados...', tamanho: 24)
               : AspectRatio(
                   aspectRatio: 16 / 9,
-                  child: Podio(controle: c, medidas: medidasTv, foco: _foco, aoTocar: () => abrirDesafio(context)),
+                  child: Podio(controle: c, medidas: medidasTv, foco: _foco, aoTocar: () => abrirDesafio(context), aoParar: _subida),
                 ),
         ),
       ),
@@ -138,6 +157,8 @@ class QuemTela extends StatelessWidget {
       ]),
       vao,
       const BotaoCalendario(),
+      vao,
+      const BotaoEscalada(),
     ]);
   }
 }

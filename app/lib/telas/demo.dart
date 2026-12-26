@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../demo.dart';
 import 'calendario.dart';
+import 'escalada.dart';
 import 'inicio.dart';
 import 'pecas.dart';
 
@@ -23,6 +24,13 @@ class DemoTela extends StatelessWidget {
       }
     }
 
+    void escalada(String caso) {
+      final n = Navigator.of(context);
+      c.entrarDemo(CasoDemo.leo, caso);
+      n.popUntil((r) => r.isFirst);
+      n.push(MaterialPageRoute<void>(builder: (_) => EscaladaTela(de: c.subida)));
+    }
+
     return Tela(titulo: 'Demonstração', filhos: [
       const Texto('Nada daqui vai para o banco.'),
       vao,
@@ -37,6 +45,12 @@ class DemoTela extends StatelessWidget {
       Botao.texto('Fim de semana com estrela', aoTocar: () => comecar(CasoDemo.estrela)),
       vao,
       Botao.texto('Calendário de exemplo', aoTocar: () => comecar(CasoDemo.leo, calendario: true)),
+      const Texto('Escalada', tamanho: 20, cor: claro),
+      for (final (nome, caso) in const [
+        ('Montanha do mês', 'exemplo'), ('Virada', 'virada'), ('Vitória da Fran', 'fran'), ('Vitória do Leo', 'leo'),
+        ('Vitória dos dois', 'dois'), ('Vitória do Sofá', 'sofa'),
+      ])
+        Padding(padding: const EdgeInsets.only(bottom: 10), child: Botao.texto(nome, aoTocar: () => escalada(caso))),
     ]);
   }
 }

@@ -165,12 +165,13 @@ class Controle extends ChangeNotifier {
   }
 
   /// O mês recebido por último ou o que ficou salvo no aparelho.
-  Calendario? calendario(String mes) {
-    if (demo) return calendarioDemo();
-    if (_calendarios[mes] case final c?) return c;
+  Calendario? calendario(String mes) => demo ? calendarioDemo() : _guardado(_calendarios, mes, 'mes_', Calendario.new);
+
+  T? _guardado<T>(Map<String, T> lidos, String mes, String prefixo, T Function(Map<String, dynamic>) ler) {
+    if (lidos[mes] case final v?) return v;
     try {
-      final t = prefs.getString('mes_$mes');
-      return t == null ? null : _calendarios[mes] = Calendario(jsonDecode(t) as Map<String, dynamic>);
+      final t = prefs.getString('$prefixo$mes');
+      return t == null ? null : lidos[mes] = ler(jsonDecode(t) as Map<String, dynamic>);
     } on Object {
       return null;
     }
@@ -183,8 +184,12 @@ class Controle extends ChangeNotifier {
   Future<void> abrirMes(String? mes) async {
     _mesAberto = mes;
     if (mes == null || demo || quem == null) return;
+    await _tentarBuscar(() => _buscarMes(mes));
+  }
+
+  Future<void> _tentarBuscar(Future<void> Function() buscar) async {
     try {
-      await _buscarMes(mes);
+      await buscar();
     } on SemInternet {
       // Fica com o que está salvo.
     } on Recusado catch (e) {
@@ -194,19 +199,86 @@ class Controle extends ChangeNotifier {
   }
 
   Future<void> _buscarMes(String mes) async {
+    final j = await _buscar('/calendario?mes=$mes', 'calendario', 'mes_$mes', mes);
+    if (j == null) return;
+    final c = _calendarios[mes] = Calendario(j);
+    await prefs.setString('primeiro_mes', c.primeiro);
+  }
+
+  /// Busca, salva no aparelho e devolve só se mudou. Quem falha fica marcado.
+  Future<Map<String, dynamic>?> _buscar(String rota, String campo, String salvo, String marca) async {
     try {
-      final j = (await api.pedir('GET', '/calendario?mes=$mes'))['calendario'];
-      if (j == null || quem == null) return;
+      final j = (await api.pedir('GET', rota))[campo];
+      if (j == null || quem == null) return null;
       final texto = jsonEncode(j);
-      _falharam.remove(mes);
-      if (texto == prefs.getString('mes_$mes')) return;
-      final c = _calendarios[mes] = Calendario(j as Map<String, dynamic>);
-      await prefs.setString('mes_$mes', texto);
-      await prefs.setString('primeiro_mes', c.primeiro);
+      _falharam.remove(marca);
+      if (texto == prefs.getString(salvo)) return null;
+      await prefs.setString(salvo, texto);
+      return j as Map<String, dynamic>;
     } on Exception {
-      _falharam.add(mes);
+      _falharam.add(marca);
       rethrow;
     }
+  }
+
+  // --------------------------------------------------------------- escalada
+
+  final _escaladas = <String, Escalada>{};
+  (Escalada, Escalada)? _demoEscalada;
+
+  /// A montanha do mês atual (ou de [mes]): a última recebida ou a salva.
+  Escalada? escalada([String? mes]) {
+    if (_demoEscalada case (_, final depois)?) return depois;
+    return _guardado(_escaladas, mes ?? mesAtual, 'esc_', Escalada.new);
+  }
+
+  /// Como a montanha estava antes do que ainda não foi mostrado nela.
+  Escalada? subida;
+  void viuSubida() => subida = null;
+
+  /// Vitória cuja cena ainda não tocou neste aparelho.
+  Escalada? get vitoriaNova {
+    if (demo) return _demoVitoria ? _demoEscalada!.$2 : null;
+    final m = _estado?.escaladas.where((m) => m['vencedor'] != null).firstOrNull;
+    if (m == null || (m['mes'] as String).compareTo(somarMes(mesAtual, -1)) < 0) return null;
+    if (prefs.getString('vitoria_vista') == '${m['mes']} ${m['vencedor']}') return null;
+    final e = escalada(m['mes'] as String);
+    return e?.vencedor == m['vencedor'] ? e : null;
+  }
+
+  bool _demoVitoria = false;
+  void viuVitoria() {
+    final v = vitoriaNova;
+    if (demo) {
+      _demoVitoria = false;
+    } else if (v != null) {
+      prefs.setString('vitoria_vista', '${v.mes} ${v.vencedor}');
+    }
+  }
+
+  /// Na TV, abrir a Escalada sozinha depois de um treino ou de uma falta.
+  bool get escaladaSozinha => prefs.getBool('escalada_sozinha') ?? true;
+  Future<void> escolherEscaladaSozinha(bool v) async {
+    await prefs.setBool('escalada_sozinha', v);
+    _avisar();
+  }
+
+  /// Chamado ao abrir a tela; depois ela acompanha o pódio.
+  Future<void> abrirEscalada() async {
+    if (demo || quem == null) return;
+    await _tentarBuscar(() => _buscarEscalada(mesAtual));
+  }
+
+  Future<void> _buscarEscalada(String mes) async {
+    final antes = escalada(mes);
+    final j = await _buscar('/escalada?mes=$mes', 'escalada', 'esc_$mes', 'esc_$mes');
+    if (j == null) return;
+    final e = _escaladas[mes] = Escalada(j);
+    if (mes != mesAtual) return;
+    // Compara com o que a TV mostrou por último; "Desfazer" volta ao mesmo lugar.
+    final de = subida?.mes == mes ? subida : antes;
+    bool mexeu(String p) => de!.degraus[p] != e.degraus[p] || de.estrelas(p) != e.estrelas(p);
+    subida = de != null && (de.degraus['sofa'] != e.degraus['sofa'] || mexeu('leo') || mexeu('fran')) ? de : null;
   }
 
   /// O mês aberto acompanha o pódio; o atual fica salvo para ver sem internet.
@@ -217,8 +289,16 @@ class Controle extends ChangeNotifier {
     final agora = jsonEncode(e.json);
     if (agora == _calendarioDe) return;
     if (mesAtual != _mesAberto) await _buscarMes(mesAtual);
+    await _buscarEscalada(mesAtual);
+    // Na virada, a festa é do mês que acabou de fechar.
+    final passado = somarMes(mesAtual, -1);
+    final m = e.escaladas.where((m) => m['mes'] == passado).firstOrNull;
+    if (m?['vencedor'] != null && escalada(passado)?.vencedor != m!['vencedor']) await _buscarEscalada(passado);
     _calendarioDe = agora;
   }
+
+  /// Depois de marcar aqui, calendário e Escalada já ficam em dia.
+  Future<void> _acompanhar() => _tentarBuscar(_atualizarCalendario);
 
   int _pedidos = 0;
   String? _gravado;
@@ -303,8 +383,10 @@ class Controle extends ChangeNotifier {
     _estado = null;
     mostrado = null;
     _calendarios.clear();
+    _escaladas.clear();
+    subida = null;
     _calendarioDe = null;
-    for (final k in ['quem', 'chave', 'estado', 'mostrado', 'primeiro_mes', ...prefs.getKeys().where((k) => k.startsWith('mes_'))]) {
+    for (final k in ['quem', 'chave', 'estado', 'mostrado', 'primeiro_mes', ...prefs.getKeys().where((k) => k.startsWith('mes_') || k.startsWith('esc_'))]) {
       await prefs.remove(k);
     }
   }
@@ -337,6 +419,8 @@ class Controle extends ChangeNotifier {
         return Resposta(Situacao.jaMarcado, tipo: salvo as String);
       }
       await nativo.agendarEnvio();
+    } else if (r.situacao == Situacao.enviado) {
+      unawaited(_acompanhar());
     }
     _avisar();
     return r;
@@ -420,14 +504,20 @@ class Controle extends ChangeNotifier {
   Future<String?> salvarOpcao(String? id, Map<String, dynamic> item) =>
       _tentar(id == null ? 'POST' : 'PUT', id == null ? '/opcoes' : '/opcoes/$id', item);
 
+  Future<String?> salvarPremio(int degrau, String texto) => _tentar('PUT', '/premios/$degrau', {'texto': texto});
+
   Future<String?> apagarOpcao(String id) => _tentar('DELETE', '/opcoes/$id');
 
   // ----------------------------------------------------------- demonstração
 
   Estado? _mostradoReal;
 
-  void entrarDemo([CasoDemo caso = CasoDemo.leo]) {
+  /// [montanha] escolhe o exemplo da Escalada (demo_escalada.dart).
+  void entrarDemo([CasoDemo caso = CasoDemo.leo, String montanha = 'exemplo']) {
     _mostradoReal = mostrado;
+    _demoEscalada = escaladaDemo(montanha);
+    _demoVitoria = _demoEscalada!.$2.vencedor != null && _demoEscalada!.$1.vencedor == null;
+    subida = montanha == 'exemplo' ? null : _demoEscalada!.$1;
     _demo = estadoDemo(caso);
     mostrado = estadoDemoAntes(caso); // começa com a animação da falta
     _avisar();
@@ -435,6 +525,7 @@ class Controle extends ChangeNotifier {
 
   void sairDemo() {
     _demo = null;
+    _demoEscalada = subida = null;
     mostrado = _mostradoReal;
     _avisar();
     atualizar();

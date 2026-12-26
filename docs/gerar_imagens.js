@@ -18,6 +18,30 @@ const res = path.join(__dirname, '../app/android/app/src/main/res');
   await tv.goto('file://' + path.join(__dirname, 'calendario_tv.html'));
   await tv.evaluate(() => document.fonts.ready);
   await tv.screenshot({ path: path.join(__dirname, 'calendario_tv.png') });
+  // Escalada: o HTML do modelo, parado em alguns momentos, com sorteio fixo. As
+  // cenas dele vão para um arquivo, para o app desenhar exatamente as mesmas.
+  const esc = await b.newPage({ viewport: { width: 984, height: 700 } });
+  await esc.addInitScript(() => { let s = 12345; Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647; });
+  await esc.route('**/escalada.html', (r) => r.fulfill({
+    contentType: 'text/html',
+    body: fs.readFileSync(path.join(__dirname, 'escalada.html'), 'utf8').replace('font-family:system-ui,-apple-system,', 'font-family:')
+      .replace(/zera\(\);\nif\(calmo\).*else toca\(\);/, 'window.modelo={B,zera,passo,pinta,tempo:()=>tp};'),
+  }));
+  await esc.goto('file://' + path.join(__dirname, 'escalada.html'));
+  await esc.evaluate(() => document.fonts.load('500 35px "Open Sans"'));
+  const B = await esc.evaluate(() => modelo.B);
+  // Início de cada cena, e um instante no meio de cenas bem diferentes.
+  const comeco = B.map((_, i) => B.slice(0, i).reduce((n, x) => n + x.d, 0));
+  const cena = (f) => B.findIndex(f);
+  const instantes = [[0, 1.2], [cena((x) => x.falta), 2.2], [cena((x) => x.estrela), 1.1], [cena((x) => x.premio), 1], [cena((x) => x.fala), 1.5], [B.length - 1, 4]].map(([i, t]) => Math.round((comeco[i] + t) * 40));
+  await esc.evaluate(() => modelo.zera());
+  let feito = 0;
+  for (const [i, n] of [...instantes].sort((x, y) => x - y).entries()) {
+    const png = await esc.evaluate((k) => { for (let j = 0; j < k; j++) modelo.passo(1 / 40); modelo.pinta(); return document.getElementById('cv').toDataURL(); }, n - feito);
+    feito = n;
+    fs.writeFileSync(path.join(__dirname, `escalada_${i + 1}.png`), Buffer.from(png.split(',')[1], 'base64'));
+  }
+  fs.writeFileSync(path.join(__dirname, 'escalada_cenas.json'), JSON.stringify({ passos: [...instantes].sort((x, y) => x - y), cenas: B }));
   for (const nome of ['leo_velhinho', 'fran_velhinha']) {
     const q = await b.newPage({ viewport: { width: 84, height: 84 }, deviceScaleFactor: 4 });
     await q.setContent(`<body style="margin:0;background:#14161c">${fs.readFileSync(path.join(__dirname, `${nome}.svg.txt`), 'utf8').replace('<svg ', '<svg width="84" height="84" style="display:block" ')}`);

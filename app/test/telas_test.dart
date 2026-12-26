@@ -15,8 +15,12 @@ import 'package:podio/modelo.dart';
 import 'package:podio/nativo.dart';
 import 'package:podio/podio/pintor.dart';
 import 'package:podio/podio/calendario.dart';
+import 'package:podio/podio/cenas.dart';
+import 'package:podio/podio/escalada.dart';
+import 'package:podio/podio/montanha.dart';
 import 'package:podio/telas/calendario.dart';
 import 'package:podio/telas/desafio.dart';
+import 'package:podio/telas/escalada.dart';
 import 'package:podio/telas/inicio.dart';
 import 'package:podio/telas/marcar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -41,6 +45,9 @@ class ApiFalsa {
   bool chaveValida = true;
   Estado estado = estadoDemoAntes();
   final dias = <String, String?>{};
+
+  /// Montanha de hoje: o treino do Leo de sexta, dia 12, ainda não chegou.
+  Map<String, dynamic> escalada = escaladaFalsa(sexta: false);
   final pedidos = <Map<String, dynamic>>[];
   int agora = DateTime.utc(2027, 3, 13, 15).millisecondsSinceEpoch;
 
@@ -63,6 +70,7 @@ class ApiFalsa {
         c['tipo'] == null ? dias.remove(k) : dias[k] = c['tipo'] as String;
       }
     }
+    if (r.url.path == '/escalada') return json(200, {'agora': agora, 'escalada': escalada});
     if (r.url.path == '/calendario') {
       final mes = r.url.queryParameters['mes']!;
       return json(200, {'agora': agora, 'calendario': mesFalso(mes)});
@@ -77,6 +85,40 @@ Map<String, dynamic> mesFalso(String mes) => {
   'dias': [for (var d = 1; d <= diasNoMes(mes); d++) {'data': '$mes-${'$d'.padLeft(2, '0')}', 'leo': d == 1 ? 'falta' : 'treino', 'fran': 'viagem', 'desafios': <dynamic>[]}],
   'faltas': {'leo': 1, 'fran': 0}, 'treinos': {'leo': diasNoMes(mes) - 1, 'fran': 0},
 };
+
+/// Março de 2027 até o sábado 13, com uma falta da Fran.
+Map<String, dynamic> escaladaFalsa({bool sexta = true}) {
+  final onde = {'leo': 0, 'fran': 0, 'sofa': 0};
+  final dias = [
+    for (var d = 1; d <= 31; d++)
+      () {
+        final data = '2027-03-${'$d'.padLeft(2, '0')}';
+        String fez(String p) {
+          final s = fimDeSemana(data) ? 'folga' : d > 13 ? 'futuro' : p == 'fran' && d == 4 ? 'falta' : p == 'fran' && d == 9 ? 'viagem' : p == 'leo' && d == 12 && !sexta ? 'viagem' : 'treino';
+          if (s == 'treino') onde[p] = onde[p]! + 1;
+          if (s == 'falta') onde['sofa'] = onde['sofa']! + 1;
+          return s;
+        }
+
+        return {'data': data, 'leo': fez('leo'), 'fran': fez('fran'), 'degraus': {...onde}, 'cumpridos': <dynamic>[], 'velhinhos': <dynamic>[], 'desafios': <dynamic>[]};
+      }(),
+  ];
+  return {
+    'mes': '2027-03', 'atual': '2027-03', 'hoje': '2027-03-13', 'topo': 16, 'acampamentos': [4, 8, 12], 'aquecimento': false, 'vencedor': null, 'venceu_em': null,
+    'degraus': {...onde}, 'dias': dias, 'estrelas': {'leo': 0, 'fran': 0}, 'alcancados': {'leo': <dynamic>[], 'fran': <dynamic>[]},
+    'premios': [for (final (n, t) in [(4, 'Escolher o filme'), (8, 'Café na cama'), (12, 'Folga da louça'), (16, 'Prêmio à escolha')]) {'degrau': n, 'texto': t}],
+  };
+}
+
+PintorEscalada montanhaDaTela(WidgetTester t) => t.widgetList<CustomPaint>(find.byType(CustomPaint)).map((w) => w.painter).whereType<PintorEscalada>().single;
+Map<String, num> posicoes(WidgetTester t) => montanhaDaTela(t).motor.cena.para;
+
+/// Deixa a animação correr, em quadros de verdade.
+Future<void> correr(WidgetTester t, double segundos) async {
+  for (var i = 0; i < segundos * 25; i++) {
+    await t.pump(const Duration(milliseconds: 40));
+  }
+}
 
 PintorCalendario calendarioDaTela(WidgetTester t) => t.widgetList<CustomPaint>(find.byType(CustomPaint)).map((w) => w.painter).whereType<PintorCalendario>().first;
 PintorCalendarioTv calendarioDaTv(WidgetTester t) => t.widgetList<CustomPaint>(find.byType(CustomPaint)).map((w) => w.painter).whereType<PintorCalendarioTv>().first;
@@ -627,6 +669,273 @@ void main() {
         }
         await salvar(await g.endRecording().toImage((largura * (n == 'cel' ? 4 : 2)).round(), (m.tamanho.height * (n == 'cel' ? 1 : 2) + 10).round()), 'casos_$n');
       }
+    });
+  });
+
+  group('Escalada', () {
+    // Fora do relógio de mentira, senão a imagem nunca fica pronta.
+    setUpAll(Cenario.unico.preparar);
+
+    test('filme: anda dia a dia até a posição da API e nunca desce', () {
+      for (final caso in ['exemplo', 'virada', 'fran', 'leo', 'dois', 'sofa']) {
+        final (_, e) = escaladaDemo(caso);
+        final cenas = filmeDoMes(e);
+        for (var i = 1; i < cenas.length; i++) {
+          expect(cenas[i].de, cenas[i - 1].para, reason: '$caso, cena $i');
+          for (final id in todos) {
+            expect(cenas[i].para[id]! >= cenas[i].de[id]!, true);
+          }
+        }
+        expect(cenas.last.para, e.degraus, reason: caso);
+        expect(cenas.where((c) => c.fogos).length, e.vencedor == null ? 0 : 1);
+        expect(cenas.expand((c) => c.estrelas).length, e.estrelas('leo') + e.estrelas('fran'));
+      }
+    });
+
+    test('novidades mostram só o último acontecimento', () {
+      List<Cena> de(String caso) => novidades(escaladaDemo(caso).$1, escaladaDemo(caso).$2);
+      final virada = de('virada');
+      expect(virada.map((c) => c.fala).nonNulls, [('fran', 'Tchau, Leo!')]);
+      expect(virada.last.para, escaladaDemo('virada').$2.degraus);
+      expect(de('sofa').first.faltou, ['leo', 'fran']);
+      final (antes, _) = escaladaDemo('fran');
+      expect(novidades(antes, antes), isEmpty);
+      // Um dia corrigido para menos também leva à posição da API.
+      final volta = novidades(escaladaDemo('fran').$2, antes);
+      expect(volta.last.para, antes.degraus);
+      expect(volta.last.manchete, frases['corrigido']!.first);
+    });
+
+    test('balões do desafio e da resposta', () {
+      final falas = filmeDoMes(escaladaDemo('virada').$2).map((c) => c.fala).nonNulls.toList();
+      expect(falas, containsAllInOrder([('leo', 'Duvido treinar amanhã!'), ('fran', 'Deixa comigo!'), ('fran', 'Tchau, Leo!')]));
+    });
+
+    testWidgets('manchetes: mais de 20, em uma linha, sem falar de peso ou corpo', (t) async {
+      final todas = {for (final tipo in frases.keys) for (var i = 0; i < frases[tipo]!.length; i++) for (final id in ['leo', 'fran']) frase(tipo, i, id: id, quanto: 12)};
+      expect(frases.values.expand((l) => l).length, greaterThanOrEqualTo(20));
+      for (final f in todas) {
+        expect(f, isNot(matches(RegExp(r'peso|gord|magr|barrig|quilo|kg|corpo|[{}]', caseSensitive: false))));
+        expect(PintorPodio.largura(f, 35, FontWeight.w500), lessThan(900), reason: f);
+      }
+    });
+
+    testWidgets('TV: esquerda abre, OK toca e pausa o filme, Voltar volta e 2 minutos de espera', (t) async {
+      final (c, _, _) = await preparar(quem: 'tv', tv: true);
+      await montar(t, c, tv: true);
+      await tecla(t, LogicalKeyboardKey.arrowLeft);
+      expect(posicoes(t), {'leo': 9, 'fran': 8, 'sofa': 1});
+      await foto(t, 'tv_escalada');
+      final motor = montanhaDaTela(t).motor;
+      await tecla(t, LogicalKeyboardKey.select);
+      await correr(t, 6);
+      expect(motor.cena.dia, startsWith('Sem. 1'));
+      await tecla(t, LogicalKeyboardKey.select);
+      expect(find.text('Pausado'), findsOneWidget);
+      final parado = motor.tp;
+      await correr(t, 1);
+      expect(motor.tp, parado);
+      await tecla(t, LogicalKeyboardKey.select);
+      await correr(t, 60);
+      expect(motor.cena.dura, double.infinity); // o filme acabou e ficou ao vivo
+      expect(posicoes(t), {'leo': 9, 'fran': 8, 'sofa': 1});
+      await t.pump(const Duration(minutes: 1));
+      await t.pump(const Duration(seconds: 1));
+      expect(find.byType(EscaladaTela), findsNothing);
+      // Pelo botão de "Quem é você?", e Voltar retorna para lá.
+      await tecla(t, LogicalKeyboardKey.arrowDown, 3);
+      await foto(t, 'tv_quem_escalada');
+      await tecla(t, LogicalKeyboardKey.select);
+      expect(find.byType(EscaladaTela), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await t.pump();
+      await t.pump(const Duration(seconds: 1));
+      expect(find.byType(QuemTela), findsOneWidget);
+      await fechar(t);
+    });
+
+    /// Chega um treino: o pódio anima e depois a TV abre a Escalada.
+    Future<(Controle, ApiFalsa)> treinoNaTv(WidgetTester t) async {
+      final (c, api, _) = await preparar(quem: 'tv', tv: true);
+      await montar(t, c, tv: true);
+      api.estado = estadoDemo();
+      api.escalada = escaladaFalsa();
+      await t.pump(const Duration(seconds: 15));
+      await t.pump(const Duration(milliseconds: 100));
+      return (c, api);
+    }
+
+    testWidgets('TV: depois de uma marcação abre sozinha, mostra a subida e volta', (t) async {
+      final (c, _) = await treinoNaTv(t);
+      expect(find.byType(EscaladaTela), findsNothing); // o pódio anima primeiro
+      await correr(t, 4.5);
+      expect(find.byType(EscaladaTela), findsOneWidget);
+      expect(montanhaDaTela(t).motor.cena.para, {'leo': 9, 'fran': 8, 'sofa': 1});
+      await correr(t, 1.6);
+      expect(montanhaDaTela(t).motor.cena.para, {'leo': 10, 'fran': 8, 'sofa': 1});
+      await correr(t, 11.5);
+      expect(find.byType(EscaladaTela), findsNothing);
+      expect(c.subida, isNull);
+      await correr(t, 20);
+      expect(find.byType(EscaladaTela), findsNothing);
+      await fechar(t);
+    });
+
+    testWidgets('TV: quem está usando o controle não é interrompido', (t) async {
+      final (c, api, _) = await preparar(quem: 'tv', tv: true);
+      await montar(t, c, tv: true);
+      await tecla(t, LogicalKeyboardKey.arrowDown);
+      api.escalada = escaladaFalsa();
+      api.estado = estadoDemo();
+      for (var i = 0; i < 4; i++) {
+        await t.pump(const Duration(seconds: 5));
+        await tecla(t, LogicalKeyboardKey.arrowRight);
+      }
+      expect(find.byType(QuemTela), findsOneWidget);
+      expect(find.byType(EscaladaTela), findsNothing);
+      await fechar(t);
+    });
+
+    testWidgets('TV: a opção desligada não abre a Escalada', (t) async {
+      final (c, api, _) = await preparar(quem: 'tv', tv: true, salvo: {'escalada_sozinha': false});
+      await montar(t, c, tv: true);
+      api.escalada = escaladaFalsa();
+      api.estado = estadoDemo();
+      await correr(t, 24);
+      expect(find.byType(EscaladaTela), findsNothing);
+      await fechar(t);
+    });
+
+    testWidgets('ao vivo: chega um treino com a tela aberta e só ele aparece', (t) async {
+      final (c, api, _) = await preparar(quem: 'tv', tv: true);
+      await montar(t, c, tv: true);
+      await tecla(t, LogicalKeyboardKey.arrowLeft);
+      api.escalada = escaladaFalsa();
+      api.estado = estadoDemo();
+      await correr(t, 15);
+      final motor = montanhaDaTela(t).motor;
+      expect((motor.cena.de['leo'], motor.cena.para['leo'], motor.cena.foco), (9, 10, 'leo'));
+      await correr(t, 4);
+      expect((motor.cena.dura, motor.cena.para['leo']), (double.infinity, 10));
+      await fechar(t);
+    });
+
+    testWidgets('virada de mês: a festa do vencedor toca uma vez só', (t) async {
+      final (_, fran) = escaladaDemo('fran');
+      final (c, api, _) = await preparar(salvo: {'esc_2027-02': jsonEncode({...fran.json, 'mes': '2027-02'})});
+      final j = jsonDecode(jsonEncode(api.estado.json)) as Map<String, dynamic>;
+      j['titulos']['meses'] = [{'mes': '2027-02', 'vencedor': 'fran', 'leo': 14, 'fran': 16, 'sofa': 7}];
+      api.estado = Estado(j);
+      await montar(t, c);
+      Future<void> abrirTela() async {
+        await t.ensureVisible(find.text('Escalada'));
+        await t.tap(find.text('Escalada'));
+        await correr(t, 1);
+      }
+
+      await abrirTela();
+      expect(montanhaDaTela(t).motor.cena.vitoria, 'fran');
+      await correr(t, 12);
+      expect(posicoes(t), {'leo': 9, 'fran': 8, 'sofa': 1});
+      expect(montanhaDaTela(t).motor.cena.vitoria, isNull);
+      await t.binding.handlePopRoute();
+      await correr(t, 1);
+      await abrirTela();
+      expect(montanhaDaTela(t).motor.cena.vitoria, isNull);
+      await t.binding.handlePopRoute();
+      await correr(t, 1);
+      await t.ensureVisible(find.text('Títulos'));
+      await t.tap(find.text('Títulos'));
+      await correr(t, 1);
+      expect(find.text('Fevereiro 2027'), findsOneWidget);
+      await foto(t, 'cel_titulos');
+      await fechar(t);
+    });
+
+    testWidgets('celular: em pé mostra degraus e prêmios; deitado ocupa a tela', (t) async {
+      final (c, _, _) = await preparar();
+      await montar(t, c);
+      await foto(t, 'cel_inicio_escalada');
+      await t.tap(find.text('Escalada'));
+      await correr(t, 1);
+      expect(find.text('Café na cama'), findsOneWidget);
+      await foto(t, 'cel_escalada');
+      await t.tap(find.text('Ver o filme do mês'));
+      await correr(t, 1);
+      expect(find.text('Pausar o filme'), findsOneWidget);
+      t.view.physicalSize = const Size(1688, 780);
+      await correr(t, 1);
+      expect(find.text('Café na cama'), findsNothing);
+      expect(t.getSize(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is PintorEscalada)).height, 390);
+      await foto(t, 'cel_escalada_deitado');
+      await fechar(t);
+    });
+
+    test('sem internet abre com os últimos dados salvos', () async {
+      final (c, api, _) = await preparar();
+      await c.atualizar();
+      api.online = false;
+      final c2 = Controle(api: Api(cliente: api.cliente, endereco: 'https://api'), prefs: await SharedPreferences.getInstance(), nativo: NativoFalso(), relogio: () => DateTime.fromMillisecondsSinceEpoch(api.agora));
+      await c2.iniciar();
+      expect(c2.escalada()!.degraus['leo'], 9);
+    });
+
+    testWidgets('quadros da demonstração para conferir no olho', (t) async {
+      await t.runAsync(() async {
+        await Cenario.unico.preparar();
+        final g = ui.PictureRecorder();
+        final tela = Canvas(g);
+        var n = 0;
+        void quadro(MotorEscalada m) {
+          tela.save();
+          tela.translate(970.0 * (n % 3), 550.0 * (n ~/ 3));
+          PintorEscalada(m, Cenario.unico).paint(tela, const Size(960, 540));
+          tela.restore();
+          n++;
+        }
+
+        MotorEscalada ate(List<Cena> cenas, bool Function(Cena) qual, double depois, Escalada e) {
+          final m = MotorEscalada(acaso: Sorteio(7).call)..filme(cenas);
+          for (var i = 0; i < 9000 && !qual(m.cena); i++) {
+            m.passo(.04);
+          }
+          for (var i = 0; i < depois * 25; i++) {
+            m.passo(.04);
+          }
+          return m;
+        }
+
+        for (final caso in ['fran', 'leo', 'dois', 'sofa']) {
+          final (_, e) = escaladaDemo(caso);
+          quadro(ate(filmeDoMes(e), (c) => c.fogos, 5, e));
+        }
+        final (antes, v) = escaladaDemo('virada');
+        quadro(ate(novidades(antes, v), (c) => c.fala != null, 1.2, v));
+        quadro(ate(filmeDoMes(v), (c) => c.fala?.$2 == 'Deixa comigo!', 1.2, v));
+        // Os dois velhinhos, parados e andando.
+        quadro(MotorEscalada()..posicao([Cena(dura: 9, de: const {'leo': 5, 'fran': 6, 'sofa': 8}, para: const {'leo': 5, 'fran': 6, 'sofa': 8}, manchete: 'O sofá está na frente dos dois!', cor: CorManchete.vermelha, dia: 'Sem. 2 · qui', ceu: .4, zoom: 3, velhos: const {'leo', 'fran'})], estrelas: const {}));
+        final (_, x) = escaladaDemo('exemplo');
+        quadro(ate([Cena(dura: 2, de: const {'leo': 9, 'fran': 10, 'sofa': 8}, para: const {'leo': 10, 'fran': 11, 'sofa': 8}, manchete: 'Treino feito!', cor: CorManchete.verde, dia: 'Sem. 3 · qui', ceu: .6, zoom: 3, velhos: const {'leo', 'fran'})], (_) => true, 1, x));
+        // Mês que fecha sem ninguém no topo: bandeira ao lado de quem estava mais alto.
+        final j = {...v.json, 'vencedor': 'fran', 'venceu_em': '2027-01-31'};
+        quadro(ate(vitoria(Escalada(j)), (c) => c.fogos, 5, v));
+        await salvar(await g.endRecording().toImage(2900, 1640), 'escalada_casos');
+      });
+    });
+
+    testWidgets('demonstração da vitória pela TV, sem usar a API', (t) async {
+      final (c, api, _) = await preparar(quem: null, tv: true);
+      await montar(t, c, tv: true);
+      await t.tap(find.text('Ver demonstração'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('Vitória dos dois'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Vitória dos dois'));
+      await correr(t, 9);
+      expect(montanhaDaTela(t).motor.cena.vitoria, 'empate');
+      await foto(t, 'tv_vitoria');
+      expect(api.pedidos, isEmpty);
+      await fechar(t);
     });
   });
 }

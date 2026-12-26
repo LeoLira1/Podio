@@ -32,6 +32,9 @@ class Estado {
       (json['desafios'] as List).cast<Map<String, dynamic>>();
   List<Map<String, dynamic>> opcoes(String tipo) =>
       (json['opcoes'][tipo] as List).cast<Map<String, dynamic>>();
+  /// Vencedor da Escalada de cada mês, do mais novo ao mais antigo.
+  List<Map<String, dynamic>> get escaladas => (json['titulos']['meses'] as List? ?? []).cast<Map<String, dynamic>>();
+  List<Map<String, dynamic>> get premios => (json['premios'] as List? ?? []).cast<Map<String, dynamic>>();
   String get modo => json['regra']['modo'] as String;
   int get meta => json['regra']['meta'] as int;
 }
@@ -76,6 +79,36 @@ class Calendario {
   /// Treinos de fim de semana. Um mês salvo antes de existir a estrela não tem.
   int estrelas(String pessoa) => json['estrelas']?[pessoa] as int? ?? 0;
 }
+
+/// O mês visto como montanha, como a API calculou.
+class Escalada {
+  Escalada(this.json) : dias = (json['dias'] as List).cast<Map<String, dynamic>>();
+
+  final Map<String, dynamic> json;
+
+  /// Cada dia tem a situação de Leo e Fran, os degraus no fim dele, os desafios
+  /// lançados, quem cumpriu desafio e quem está velhinho.
+  final List<Map<String, dynamic>> dias;
+
+  String get mes => json['mes'] as String;
+  String get hoje => json['hoje'] as String;
+
+  /// Mês de teste: aparece, mas não tem vencedor.
+  bool get aquecimento => json['aquecimento'] as bool;
+
+  /// 'leo', 'fran', 'empate' (os dois), 'sofa' ou nulo.
+  String? get vencedor => json['vencedor'] as String?;
+  String? get venceuEm => json['venceu_em'] as String?;
+  Map<String, int> get degraus => (json['degraus'] as Map).cast<String, int>();
+  int estrelas(String pessoa) => json['estrelas'][pessoa] as int;
+  List<Map<String, dynamic>> get premios => (json['premios'] as List).cast<Map<String, dynamic>>();
+  String premio(int degrau) => premios.where((p) => p['degrau'] == degrau).firstOrNull?['texto'] as String? ?? 'Prêmio à escolha';
+
+  static Map<String, int> degrausDe(Map<String, dynamic> dia) => (dia['degraus'] as Map).cast<String, int>();
+}
+
+/// Quem está no título, um nome por vez.
+List<String> vencedores(Object? quem) => quem == 'empate' ? ['leo', 'fran'] : [if (quem != null) quem as String];
 
 /// Sábado e domingo: descanso, e treino vale uma estrela.
 bool fimDeSemana(String data) => DateTime.parse(data).weekday > 5;

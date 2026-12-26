@@ -10,6 +10,7 @@ export const somar = (d, n) => deMs(paraMs(d) + n * 86400000);
 export const numeroDoDia = (d) => Math.round(paraMs(d) / 86400000);
 /** 0 = segunda ... 6 = domingo */
 export const diaDaSemana = (d) => (new Date(paraMs(d)).getUTCDay() + 6) % 7;
+export const mesSeguinte = (mes) => mesDe(somar(fimDoMes(mes), 1));
 export const fimDeSemana = (d) => diaDaSemana(d) > 4;
 export const segundaDe = (d) => somar(d, -diaDaSemana(d));
 export const valida = (d) =>

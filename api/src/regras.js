@@ -1,6 +1,6 @@
 // Todas as contas do jogo. Função pura: recebe os registros e a hora, devolve o
 // estado que os três aparelhos mostram. Nada de pontos fica gravado no banco.
-import { dataSP, somar, diaDaSemana, fimDeSemana, segundaDe, intervalo, mesDe, fimDoMes } from './datas.js';
+import { dataSP, somar, diaDaSemana, fimDeSemana, segundaDe, intervalo, mesDe, mesSeguinte, fimDoMes } from './datas.js';
 import { escolherManchete, textoBotao, textoDesafio, desafioDe } from './frases.js';
 
 export const PESSOAS = ['leo', 'fran'];
@@ -13,6 +13,10 @@ const PONTOS = 10;
 export const DIAS_UTEIS = 5;
 /** Antes desta segunda foi teste: nenhum dia vira falta. */
 export const PRIMEIRA_SEMANA = '2026-12-28';
+/** Escalada: degraus até a bandeira, acampamentos e o primeiro mês com vencedor. */
+export const TOPO = 16;
+export const ACAMPAMENTOS = [4, 8, 12];
+export const PRIMEIRA_ESCALADA = '2027-01';
 
 export function criarJogo({ pessoas, dias, desafios, configuracoes }, hoje) {
   const inicio = Object.fromEntries(pessoas.map((p) => [p.id, p.primeiro_login ?? null]));
@@ -125,7 +129,13 @@ export function criarJogo({ pessoas, dias, desafios, configuracoes }, hoje) {
     return 'folga'; // folga da meta semanal
   };
 
-  return { situacao, inicio, registro, regraDe, faltasDaSemana, faltasDoMes, avaliados, pontosDaSemana, ordenar, colocacoes };
+  /** No mês, dia que ainda vem, hoje sem marcação ou antes do primeiro uso: "aberto". */
+  const situacaoNoMes = (p, d) => {
+    const aberto = !fimDeSemana(d) && !registro[p].has(d) && (d >= hoje || !inicio[p] || d < inicio[p]);
+    return aberto ? 'futuro' : situacao(p, d);
+  };
+
+  return { situacao, situacaoNoMes, inicio, registro, regraDe, faltasDaSemana, faltasDoMes, avaliados, pontosDaSemana, ordenar, colocacoes };
 }
 
 /** Campeão de cada semana encerrada a partir de `desde`. */
@@ -150,6 +160,85 @@ function calcularTitulos(jogo, dias, titulosGravados, semanaAtual) {
   return { titulos, mudancas };
 }
 
+/** Quem fica na frente entre os que têm a maior altura. Pessoa empatada com o Sofá ganha dele. */
+function maisAlto(degraus, minimo) {
+  const maior = Math.max(...Object.values(degraus));
+  if (maior < minimo) return null;
+  const pessoas = PESSOAS.filter((p) => degraus[p] === maior);
+  return pessoas.length === 2 ? 'empate' : pessoas[0] ?? 'sofa';
+}
+
+/**
+ * A montanha do mês: treino de segunda a sexta sobe 1, falta sobe o Sofá e
+ * desafio cumprido sobe 1 extra. Ninguém desce; quem chega ao topo fica nele.
+ */
+function subir(jogo, mes, hoje) {
+  const degraus = { leo: 0, fran: 0, sofa: 0 };
+  let vencedor = null, venceu_em = null;
+  const dias = intervalo(`${mes}-01`, fimDoMes(mes)).map((data) => {
+    const fez = Object.fromEntries(PESSOAS.map((p) => [p, jogo.situacaoNoMes(p, data)]));
+    const cumpridos = jogo.avaliados.filter((d) => d.cumprido_em === data).map((d) => d.desafiado);
+    for (const p of PESSOAS) {
+      if (fez[p] === 'treino') degraus[p]++;
+      if (fez[p] === 'falta') degraus.sofa++;
+    }
+    for (const p of cumpridos) degraus[p]++;
+    for (const id in degraus) degraus[id] = Math.min(TOPO, degraus[id]);
+    if (!vencedor && (vencedor = maisAlto(degraus, TOPO))) venceu_em = data;
+    return { data, ...fez, degraus: { ...degraus }, cumpridos };
+  });
+  // Mês encerrado sem ninguém no topo: vence quem está mais alto.
+  if (!vencedor && mes < mesDe(hoje) && (vencedor = maisAlto(degraus, 1))) venceu_em = fimDoMes(mes);
+  const aquecimento = mes < PRIMEIRA_ESCALADA;
+  return { dias, degraus, aquecimento, vencedor: aquecimento ? null : vencedor, venceu_em: aquecimento ? null : venceu_em };
+}
+
+/** Vencedor de cada mês. Os encerrados há pouco são refeitos, porque um dia pode ser corrigido. */
+function calcularMeses(jogo, dias, gravados, hoje) {
+  const comeco = [jogo.inicio.leo, jogo.inicio.fran, ...dias.map((d) => d.data)].filter(Boolean).sort()[0];
+  const atual = mesDe(hoje);
+  if (!comeco) return { meses: gravados, mudancasMes: [] };
+  const ultimo = gravados.map((m) => m.mes).sort().at(-1);
+  const desde = [mesDe(somar(hoje, -7 * SEMANAS_ABERTAS)), ultimo ? mesSeguinte(ultimo) : PRIMEIRA_ESCALADA].sort()[0];
+  const antes = new Map(gravados.map((m) => [m.mes, m]));
+  const meses = gravados.filter((m) => m.mes < desde);
+  const mudancasMes = [];
+  for (let mes = desde < PRIMEIRA_ESCALADA ? PRIMEIRA_ESCALADA : desde; mes <= atual; mes = mesSeguinte(mes)) {
+    if (fimDoMes(mes) < comeco && !antes.has(mes)) continue;
+    const { vencedor, degraus } = subir(jogo, mes, hoje);
+    const m = { mes, vencedor, ...degraus };
+    if (mes === atual) {
+      if (vencedor) meses.push(m); // o mês corrente só entra quando alguém chega ao topo
+      continue;
+    }
+    meses.push(m);
+    const g = antes.get(mes);
+    if (!g || ['vencedor', 'leo', 'fran', 'sofa'].some((k) => (g[k] ?? null) !== m[k])) mudancasMes.push(m);
+  }
+  return { meses, mudancasMes };
+}
+
+/** O filme do mês: a situação de cada dia e onde cada um estava no fim dele. */
+export function calcularEscalada(dados, mes, agora) {
+  const hoje = dataSP(agora);
+  const jogo = criarJogo(dados, hoje);
+  const { dias, degraus, aquecimento, vencedor, venceu_em } = subir(jogo, mes, hoje);
+  const desafios = jogo.avaliados.filter((d) => d.situacao !== 'anulado');
+  // Com 3 faltas na semana o bonequinho envelhece, como no pódio.
+  const velhinhos = (d) => PESSOAS.filter((p) => jogo.faltasDaSemana(p, segundaDe(d)).filter((x) => x <= d).length >= 3);
+  return {
+    mes, atual: mesDe(hoje), hoje, topo: TOPO, acampamentos: ACAMPAMENTOS, aquecimento, vencedor, venceu_em, degraus,
+    dias: dias.map((d) => ({
+      ...d,
+      velhinhos: velhinhos(d.data),
+      desafios: desafios.filter((x) => x.criado_dia === d.data).map((x) => ({ desafiante: x.desafiante, desafiado: x.desafiado, desafio: desafioDe(x.desafio, x.criado_dia) })),
+    })),
+    estrelas: Object.fromEntries(PESSOAS.map((p) => [p, dias.filter((d) => d[p] === 'bonus').length])),
+    alcancados: Object.fromEntries(PESSOAS.map((p) => [p, [...ACAMPAMENTOS, TOPO].filter((n) => degraus[p] >= n)])),
+    premios: dados.premios ?? [],
+  };
+}
+
 export function calcularEstado(dados, agora) {
   const hoje = dataSP(agora);
   const semana = segundaDe(hoje);
@@ -169,6 +258,7 @@ export function calcularEstado(dados, agora) {
     .filter((x) => x.data_falta);
 
   const { titulos, mudancas } = calcularTitulos(jogo, dados.dias, dados.titulos, semana);
+  const { meses, mudancasMes } = calcularMeses(jogo, dados.dias, dados.escaladas ?? [], hoje);
   const contagem = { leo: 0, fran: 0, sofa: 0 };
   // Semana empatada: o título vai para os dois.
   for (const t of titulos) for (const id of t.campeao === 'empate' ? PESSOAS : [t.campeao]) if (id) contagem[id]++;
@@ -195,7 +285,8 @@ export function calcularEstado(dados, agora) {
       desafiaveis: desafiaveis.map((d) => d.pessoa),
       faltas_desafiaveis: Object.fromEntries(desafiaveis.map((d) => [d.pessoa, d.data_falta])),
       ultimos: Object.fromEntries(PESSOAS.map((p) => [p, intervalo(somar(hoje, -6), hoje).map((data) => ({ data, situacao: situacao(p, data) }))])),
-      titulos: { contagem, semanas: titulos.slice(-12).reverse() },
+      titulos: { contagem, semanas: titulos.slice(-12).reverse(), meses: meses.slice(-12).reverse() },
+      premios: dados.premios ?? [],
       desafios: jogo.avaliados.filter((d) => d.situacao !== 'anulado').slice(-8).reverse().map(limpar),
       opcoes: {
         desafio: dados.opcoes.filter((o) => o.tipo === 'desafio').map((o) => ({
@@ -207,6 +298,7 @@ export function calcularEstado(dados, agora) {
       },
     },
     mudancas,
+    mudancasMes,
   };
 }
 
@@ -222,14 +314,9 @@ export function calcularCalendario(dados, mes, agora) {
   const ate = fim < hoje ? fim : hoje;
   const desafios = jogo.avaliados.filter((d) => d.situacao !== 'anulado');
 
-  /** Dia que ainda vem, hoje sem marcação ou antes do primeiro uso: "aberto". */
-  const situacao = (p, d) => {
-    const aberto = !fimDeSemana(d) && !jogo.registro[p].has(d) && (d >= hoje || !jogo.inicio[p] || d < jogo.inicio[p]);
-    return aberto ? 'futuro' : jogo.situacao(p, d);
-  };
   const dias = intervalo(de, fim).map((data) => ({
     data,
-    ...Object.fromEntries(PESSOAS.map((p) => [p, situacao(p, data)])),
+    ...Object.fromEntries(PESSOAS.map((p) => [p, jogo.situacaoNoMes(p, data)])),
     // O desafio aparece no dia da falta, no dia em que foi lançado e no dia em que foi cumprido.
     desafios: desafios.filter((d) => [d.data_falta, d.criado_dia, d.cumprido_em].includes(data))
       .map((d) => ({ desafiante: d.desafiante, desafiado: d.desafiado, desafio: textoDesafio(d, hoje), prenda: d.prenda, situacao: d.situacao })),
