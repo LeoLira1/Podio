@@ -13,6 +13,10 @@ export const diaDaSemana = (d) => (new Date(paraMs(d)).getUTCDay() + 6) % 7;
 export const segundaDe = (d) => somar(d, -diaDaSemana(d));
 export const valida = (d) =>
   typeof d === 'string' && /^20\d\d-\d\d-\d\d$/.test(d) && !Number.isNaN(paraMs(d)) && deMs(paraMs(d)) === d;
+/** "AAAA-MM" */
+export const mesDe = (d) => d.slice(0, 7);
+export const mesValido = (m) => typeof m === 'string' && valida(`${m}-01`);
+export const fimDoMes = (m) => somar(`${mesDe(somar(`${m}-01`, 31))}-01`, -1);
 export const intervalo = (de, ate) => {
   const r = [];
   for (let d = de; d <= ate; d = somar(d, 1)) r.push(d);

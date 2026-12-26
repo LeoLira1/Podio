@@ -1,4 +1,4 @@
-// Gera, a partir do layout aprovado: a imagem de comparação dos testes, os
+// Gera, a partir do layout aprovado: as imagens de comparação dos testes, os
 // ícones e o banner da TV. Uso: node docs/gerar_imagens.js (precisa do playwright).
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -10,6 +10,15 @@ const res = path.join(__dirname, '../app/android/app/src/main/res');
   await p.goto('file://' + path.join(__dirname, 'layout.html'));
   await p.evaluate(() => document.fonts.ready);
   await (await p.$('.tv')).screenshot({ path: path.join(__dirname, 'layout.png') });
+  const cal = await b.newPage({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 3 });
+  await cal.goto('file://' + path.join(__dirname, 'calendario.html'));
+  await cal.evaluate(() => document.fonts.ready);
+  await (await cal.$('.w')).screenshot({ path: path.join(__dirname, 'calendario.png') });
+  for (const nome of ['leo_velhinho', 'fran_velhinha']) {
+    const q = await b.newPage({ viewport: { width: 84, height: 84 }, deviceScaleFactor: 4 });
+    await q.setContent(`<body style="margin:0;background:#14161c">${fs.readFileSync(path.join(__dirname, `${nome}.svg.txt`), 'utf8').replace('<svg ', '<svg width="84" height="84" style="display:block" ')}`);
+    await q.screenshot({ path: path.join(__dirname, `${nome}.png`) });
+  }
   const [sofa, coroa, fran] = await p.evaluate(() => ['sofa', 'coroa', 'fran'].map((i) => document.getElementById(i).outerHTML));
   const leo = fs.readFileSync(path.join(__dirname, 'leo_acordado.svg.txt'), 'utf8');
   const foto = async (corpo, w, h, saida, transparente) => {

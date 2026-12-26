@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../controle.dart';
 import '../modelo.dart';
 import '../podio/desenhos.dart';
+import 'calendario.dart';
 import 'desafio.dart';
 import 'config.dart';
 import 'inicio.dart';
@@ -62,6 +63,7 @@ class _BotoesMarcarState extends State<BotoesMarcar> {
         ]),
       ),
       vao,
+      if (!tv) ...[const BotaoCalendario(), vao],
       Row(children: [
         for (final tipo in ['doente', 'viagem', 'preguica']) ...[
           if (tipo != 'doente') vao,
@@ -164,7 +166,7 @@ class _ConfirmaTelaState extends State<ConfirmaTela> {
 
   @override
   Widget build(BuildContext context) => Tela(titulo: nomes[widget.pessoa]!, voltar: false, filhos: [
-    Center(child: Avatar(widget.pessoa, lado: 130)),
+    Center(child: Avatar(widget.pessoa, faltas: faltasDoAvatar(context, widget.pessoa), lado: 130)),
     vao,
     Texto(
       switch (widget.tipo) {
@@ -193,7 +195,7 @@ class JaMarcadoTela extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Tela(titulo: 'Hoje já está marcado', filhos: [
-    Center(child: Avatar(pessoa, lado: 110)),
+    Center(child: Avatar(pessoa, faltas: faltasDoAvatar(context, pessoa), lado: 110)),
     Texto(
       switch (tipo) {
         'treino' => 'O treino de hoje já valeu. Ele não conta duas vezes.',

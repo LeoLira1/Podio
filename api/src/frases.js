@@ -61,6 +61,8 @@ export const PREGUICA = [
   'Alerta de preguiça: {N}!',
   'Sinceridade de {N}: preguiça!',
 ];
+/** Os dois com 3 ou mais faltas na semana: vale sobre qualquer outra manchete. */
+export const VELHINHOS = 'O sofá venceu os dois velhinhos!';
 export const FALTARAM = [
   'Leo e Fran faltaram. Festa do sofá!',
   'Os dois faltaram! O sofá adorou!',
@@ -135,7 +137,9 @@ export function escolherManchete({ hoje, podio, preguicosos }) {
   const comFalta = pessoas.filter((p) => p.faltas > 0).sort((a, b) => b.faltas - a.faltas);
   const falta = comFalta.length > 0;
   let texto;
-  if (diaDaSemana(hoje) === 6) {
+  if (pessoas.every((p) => p.faltas >= 3)) {
+    texto = VELHINHOS;
+  } else if (diaDaSemana(hoje) === 6) {
     const semana = Math.floor(n / 7);
     const [c] = podio;
     if (c.pontos === 0) texto = doDia(SEM_CAMPEAO, semana);

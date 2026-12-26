@@ -4,7 +4,70 @@ import 'modelo.dart';
 
 /// Os mesmos dados do HTML aprovado. Nada daqui vai para o banco, e os pontos
 /// são só de exemplo (não seguem a conta de verdade).
-Estado estadoDemo() => Estado({
+Estado estadoDemo([CasoDemo caso = CasoDemo.leo]) => switch (caso) {
+  CasoDemo.leo => _demoLeo(),
+  CasoDemo.fran => _variar(_demoLeo(), _trocar),
+  CasoDemo.dois => _variar(_demoLeo(), (j) {
+    j['manchete']['texto'] = 'O sofá venceu os dois velhinhos!';
+    j['podio'] = _podio([('sofa', 60, 0), ('fran', 20, 3), ('leo', 20, 3)]);
+    j['dias']['fran'] = [...j['dias']['leo'] as List];
+    j['ultimos']['fran'] = jsonDecode(jsonEncode(j['ultimos']['leo']));
+    j['mes'] = {'leo': 9, 'fran': 5};
+    j['botao']['texto'] = 'Leo e Fran, hora do desafio!';
+    j['desafiaveis'] = ['leo', 'fran'];
+  }),
+};
+
+enum CasoDemo { leo, fran, dois }
+
+Estado _variar(Estado e, void Function(Map<String, dynamic>) f) {
+  final j = _copia(e);
+  f(j);
+  return Estado(j);
+}
+
+List<Map<String, dynamic>> _podio(List<(String, int, int)> l) => [
+  for (final (i, (id, pts, f)) in l.indexed) {'id': id, 'nome': nomes[id], 'posicao': i + 1, 'pontos': pts, 'faltas': f},
+];
+
+/// O exemplo do Leo com a Fran no lugar dele.
+void _trocar(Map<String, dynamic> j) {
+  for (final p in j['podio'] as List) {
+    if (p['id'] == 'sofa') continue;
+    p['id'] = p['id'] == 'leo' ? 'fran' : 'leo';
+    p['nome'] = nomes[p['id']];
+  }
+  for (final k in ['dias', 'mes', 'ultimos']) {
+    j[k] = {'leo': j[k]['fran'], 'fran': j[k]['leo']};
+  }
+  j['manchete']['texto'] = (j['manchete']['texto'] as String).replaceAll('Leo', 'Fran');
+  j['botao']['texto'] = 'Leo, desafie a Fran a levantar';
+  j['desafiaveis'] = ['fran'];
+}
+
+const mesDemo = '2027-01';
+
+/// Os mesmos dados de docs/calendario.html.
+Calendario calendarioDemo() {
+  const leo = [6, 7, 8, 13, 14, 20, 23, 27, 28], fran = [9, 21];
+  String fez(int d, List<int> faltas) => d % 7 == 3 ? 'folga' : faltas.contains(d) ? 'falta' : 'treino';
+  return Calendario({
+    'mes': mesDemo, 'primeiro': mesDemo, 'atual': mesDemo,
+    'dias': [
+      for (var d = 1; d <= 31; d++)
+        {
+          'data': '$mesDemo-${'$d'.padLeft(2, '0')}',
+          'leo': d == 15 ? 'doente' : fez(d, leo), 'fran': fez(d, fran),
+          'desafios': [
+            if (d == 8 || d == 9) {'desafiante': 'fran', 'desafiado': 'leo', 'desafio': 'treinar amanhã', 'prenda': 'lavar a louça', 'situacao': 'cumprido'},
+          ],
+        },
+    ],
+    'faltas': {'leo': 9, 'fran': 2}, 'treinos': {'leo': 16, 'fran': 24},
+  });
+}
+
+Estado _demoLeo() => Estado({
   'hoje': '2027-03-13',
   'semana': '2027-03-08',
   'regra': {'modo': 'diario', 'meta': 4},
@@ -62,7 +125,16 @@ Map<String, dynamic> _copia(Estado e) =>
     jsonDecode(jsonEncode(e.json)) as Map<String, dynamic>;
 
 /// O instante antes da última falta, para a demonstração começar com a animação.
-Estado estadoDemoAntes() {
+Estado estadoDemoAntes([CasoDemo caso = CasoDemo.leo]) {
+  if (caso == CasoDemo.fran) return _variar(estadoDemoAntes(), _trocar);
+  if (caso == CasoDemo.dois) {
+    return _variar(estadoDemo(caso), (j) {
+      j['manchete']['texto'] = 'Leo e Fran faltaram. Festa do sofá!';
+      j['podio'] = _podio([('sofa', 40, 0), ('fran', 30, 2), ('leo', 30, 2)]);
+      j['dias']['leo'][4] = j['dias']['fran'][4] = 'futuro';
+      j['mes'] = {'leo': 8, 'fran': 4};
+    });
+  }
   final j = _copia(estadoDemo());
   j['manchete']['texto'] = 'Leo faltou 2 vezes. O sofá viu!';
   j['podio'] = [

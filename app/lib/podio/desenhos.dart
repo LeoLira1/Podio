@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 /// Desenhos copiados do layout aprovado (docs/layout.html), com as mesmas
@@ -73,15 +75,24 @@ Path _c(String d) => _cache[d] ??= caminho(d);
 
 extension on Canvas {
   void forma(String d, int cor) => drawPath(_c(d), Paint()..color = Color(cor));
-  void traco(String d, int cor, double largura) => drawPath(
+  void traco(String d, int cor, double largura, {bool redondo = false}) => drawPath(
     _c(d),
+    Paint()
+      ..color = Color(cor)
+      ..style = PaintingStyle.stroke
+      ..strokeCap = redondo ? StrokeCap.round : StrokeCap.butt
+      ..strokeWidth = largura,
+  );
+  void bola(double x, double y, double r, int cor) =>
+      drawCircle(Offset(x, y), r, Paint()..color = Color(cor));
+  void aro(double x, double y, double r, int cor, double largura) => drawCircle(
+    Offset(x, y),
+    r,
     Paint()
       ..color = Color(cor)
       ..style = PaintingStyle.stroke
       ..strokeWidth = largura,
   );
-  void bola(double x, double y, double r, int cor) =>
-      drawCircle(Offset(x, y), r, Paint()..color = Color(cor));
   void caixa(double x, double y, double w, double h, double r, int cor) =>
       drawRRect(
         RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, h), Radius.circular(r)),
@@ -89,12 +100,82 @@ extension on Canvas {
       );
 }
 
-/// 0 = acordado e colorido, 1 = com sono, 2 = dormindo e sem cor.
-int humor(int faltas) => faltas.clamp(0, 2);
+/// 0 = acordado e colorido, 1 = com sono, 2 = dormindo e sem cor, 3 = velhinho.
+int humor(int faltas) => faltas.clamp(0, 3);
 
 /// Desenha em uma área de 84 x 84.
-void desenharPessoa(Canvas c, String id, int humor) =>
-    id == 'leo' ? _leo(c, humor) : _fran(c, humor);
+void desenharPessoa(Canvas c, String id, int humor) => switch ((id, humor)) {
+  ('leo', 3) => _leoVelhinho(c),
+  (_, 3) => _franVelhinha(c),
+  ('leo', _) => _leo(c, humor),
+  _ => _fran(c, humor),
+};
+
+/// Copiado de docs/leo_velhinho.svg.txt.
+void _leoVelhinho(Canvas c) {
+  c.bola(42, 42, 40, 0xFF5E5E5E);
+  c.forma('M16 76Q18 56 42 56Q66 56 68 76Q42 90 16 76Z', 0xFF5DCAA5);
+  c.caixa(35, 46, 14, 14, 0, 0xFFD9A27C);
+  c.forma('M35 56L42 63L49 56L54 58L42 72L30 58Z', 0xFF0F6E56);
+  c.bola(42, 76, 1.6, 0xFFE1F5EE);
+  c.bola(25, 37, 4, 0xFFD9A27C);
+  c.bola(59, 37, 4, 0xFFD9A27C);
+  c.bola(42, 33, 18, 0xFFE8B48E);
+  c.forma('M24 27Q19 29 20 35Q21 40 26 41Q24 34 27 28ZM60 27Q65 29 64 35Q63 40 58 41Q60 34 57 28Z', 0xFFEFEFEF);
+  c.traco('M40 15Q37 9 42 7M43 15Q44 9 49 9', 0xFFEFEFEF, 1.4, redondo: true);
+  c.traco('M34 20Q37 17.5 40 17.5', 0xFFF7E0D0, 2.4, redondo: true);
+  c.traco('M35 23.5Q42 22 49 23.5M36.5 26.3Q42 25.2 47.5 26.3', 0xFFB87F5C, 1, redondo: true);
+  c.traco('M31 30Q35 27.5 39 30M45 30Q49 27.5 53 30', 0xFFEFEFEF, 2.6, redondo: true);
+  c.traco('M33.5 35.5Q35.5 33.5 37.5 35.5M46.5 35.5Q48.5 33.5 50.5 35.5', 0xFF2C2C2C, 1.6, redondo: true);
+  c.aro(35.5, 35.5, 4.8, 0xFF2C2C2C, 1.4);
+  c.aro(48.5, 35.5, 4.8, 0xFF2C2C2C, 1.4);
+  c.traco('M40.3 35.5Q42 34 43.7 35.5', 0xFF2C2C2C, 1.4);
+  c.traco('M39 47.5Q42 46 45 47.5', 0xFF2C2C2C, 1.6, redondo: true);
+  c.forma('M42 41.5Q37 39.5 34 43Q32 45.5 29.5 44.5Q32 49.5 37 47.5Q40.5 46 42 43.5Q43.5 46 47 47.5Q52 49.5 54.5 44.5Q52 45.5 50 43Q47 39.5 42 41.5Z', 0xFFFFFFFF);
+  c.bola(42, 40, 2.6, 0xFFD9A27C);
+  c.traco('M18 80V57Q18 51 13 51Q8 51 8 56', 0xFF854F0B, 3.5, redondo: true);
+  c.bola(18, 68, 4, 0xFFE8B48E);
+}
+
+/// Copiado de docs/fran_velhinha.svg.txt.
+void _franVelhinha(Canvas c) {
+  c.bola(42, 42, 40, 0xFF5E5E5E);
+  c.bola(42, 13, 8, 0xFFD1D1D1);
+  c.traco('M37 11Q42 7 47 11M37 15Q42 11 47 15', 0xFFB3B3B3, 1.2);
+  c.forma('M23 38Q21 17 42 17Q63 17 61 38Q61 46 56 48H28Q23 46 23 38Z', 0xFFD1D1D1);
+  c.forma('M16 76Q18 57 42 57Q66 57 68 76Q42 90 16 76Z', 0xFFAFA9EC);
+  c.caixa(36, 47, 12, 13, 0, 0xFFD9A27C);
+  c.forma('M24 62Q33 58 36 56L42 66L48 56Q51 58 60 62L42 79Z', 0xFF7F77DD);
+  c.bola(42, 66, 2.5, 0xFFFAC775);
+  c.bola(42, 37, 16, 0xFFE8B48E);
+  c.forma('M26 35Q27 20 42 20Q57 20 58 35Q53 27 42 26Q31 27 26 35Z', 0xFFEFEFEF);
+  c.traco('M36 29.5Q42 28 48 29.5', 0xFFB87F5C, 1, redondo: true);
+  c.traco('M32 45Q34 47 34 50M52 45Q50 47 50 50M28 40L30 41M56 40L54 41', 0xFFB87F5C, 1.2, redondo: true);
+  c.traco('M33.5 37.5Q35.5 35.5 37.5 37.5M46.5 37.5Q48.5 35.5 50.5 37.5', 0xFF2C2C2C, 1.6, redondo: true);
+  c.aro(35.5, 37, 5, 0xFF534AB7, 1.6);
+  c.aro(48.5, 37, 5, 0xFF534AB7, 1.6);
+  c.traco('M40.5 37Q42 35.5 43.5 37', 0xFF534AB7, 1.6);
+  c.traco('M38 47.5Q42 45.5 46 47.5', 0xFF2C2C2C, 1.6, redondo: true);
+  c.traco('M66 80V57Q66 51 71 51Q76 51 76 56', 0xFF854F0B, 3.5, redondo: true);
+  c.bola(66, 68, 4, 0xFFE8B48E);
+}
+
+/// Nuvem de fumaça da troca de avatar, na mesma área de 84 x 84. [u] vai de 0
+/// a 1; no meio ela cobre o avatar inteiro.
+void desenharFumaca(Canvas c, double u) {
+  if (u <= 0 || u >= 1) return;
+  final cheia = math.sin(math.pi * u);
+  final opacidade = (cheia * 1.6).clamp(0.0, 1.0);
+  void bolha(double x, double y, double r, int cor) => c.drawCircle(
+    Offset(x, y), r, Paint()..color = Color(cor).withValues(alpha: opacidade));
+  bolha(42, 42, 45 * cheia, 0xFFB3B3B3);
+  for (var i = 0; i < 9; i++) {
+    final a = i * 2 * math.pi / 9 + u * 0.9;
+    final longe = 20 + 22 * cheia;
+    bolha(42 + math.cos(a) * longe, 42 + math.sin(a) * longe, (i.isEven ? 17 : 13) * cheia, i.isEven ? 0xFFD1D1D1 : 0xFFC2C2C2);
+  }
+  bolha(36, 34, 20 * cheia, 0xFFE4E4E4);
+}
 
 void _fran(Canvas c, int humor) {
   final cinza = humor == 2;
@@ -187,6 +268,12 @@ const icones = {
   'folga':
       'M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z',
   'doente': 'M10 13.5a4 4 0 1 0 4 0v-8.5a2 2 0 0 0 -4 0v8.5M10 9l4 0',
+  // Usados no calendário (docs/calendario.html).
+  'cal_doente': 'M8 8V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM10 14h4M12 12v4',
+  'cal_viagem': 'M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M7 7h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM9 11v5M15 11v5',
+  'ant': 'M15 6l-6 6l6 6',
+  'prox': 'M9 6l6 6l-6 6',
+  'calendario': 'M4 7a2 2 0 0 1 2 -2h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2zM16 3v4M8 3v4M4 11h16',
   'preguica':
       'M4 11a2 2 0 0 1 2 2v1h12v-1a2 2 0 1 1 4 0v5a1 1 0 0 1 -1 1h-18a1 1 0 0 1 -1 -1v-5a2 2 0 0 1 2 -2M4 11v-3a3 3 0 0 1 3 -3h10a3 3 0 0 1 3 3v3M12 5v9',
   'viagem':

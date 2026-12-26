@@ -1,6 +1,6 @@
 // Todas as contas do jogo. Função pura: recebe os registros e a hora, devolve o
 // estado que os três aparelhos mostram. Nada de pontos fica gravado no banco.
-import { dataSP, somar, diaDaSemana, segundaDe, intervalo } from './datas.js';
+import { dataSP, somar, diaDaSemana, segundaDe, intervalo, mesDe, fimDoMes } from './datas.js';
 import { escolherManchete, textoBotao } from './frases.js';
 
 export const PESSOAS = ['leo', 'fran'];
@@ -114,7 +114,17 @@ export function criarJogo({ pessoas, dias, desafios, configuracoes }, hoje) {
     return ordem;
   };
 
-  return { inicio, registro, regraDe, faltasDaSemana, faltasDoMes, avaliados, pontosDaSemana, ordenar };
+  /** O que mostrar em um dia. Só esta função decide o que é falta, no pódio e no calendário. */
+  const situacao = (p, d) => {
+    const reg = registro[p].get(d);
+    if (faltasDaSemana(p, segundaDe(d)).includes(d)) return 'falta';
+    if (reg) return reg.tipo;
+    if (diaDaSemana(d) === 6) return 'folga';
+    if (d >= hoje || !inicio[p] || d < inicio[p]) return 'futuro';
+    return 'folga'; // folga da meta semanal
+  };
+
+  return { situacao, inicio, registro, regraDe, faltasDaSemana, faltasDoMes, avaliados, pontosDaSemana, ordenar };
 }
 
 /** Campeão de cada semana encerrada a partir de `desde`. */
@@ -147,14 +157,7 @@ export function calcularEstado(dados, agora) {
   const faltas = Object.fromEntries(PESSOAS.map((p) => [p, jogo.faltasDaSemana(p, semana)]));
   const mes = Object.fromEntries(PESSOAS.map((p) => [p, jogo.faltasDoMes(p, hoje)]));
 
-  const situacao = (p, d) => {
-    const reg = jogo.registro[p].get(d);
-    if (jogo.faltasDaSemana(p, segundaDe(d)).includes(d)) return 'falta';
-    if (reg) return reg.tipo;
-    if (diaDaSemana(d) === 6) return 'folga';
-    if (d >= hoje || !jogo.inicio[p] || d < jogo.inicio[p]) return 'futuro';
-    return 'folga'; // folga da meta semanal
-  };
+  const { situacao } = jogo;
 
   const usadas = new Set(jogo.avaliados.filter((d) => d.situacao !== 'anulado').map((d) => `${d.desafiado} ${d.data_falta}`));
   const ativos = jogo.avaliados.filter((d) => d.situacao === 'ativo');
@@ -195,5 +198,40 @@ export function calcularEstado(dados, agora) {
       },
     },
     mudancas,
+  };
+}
+
+/**
+ * O mês inteiro, dia a dia, com a mesma conta do pódio. `primeiroRegistro` é a
+ * data mais antiga marcada (pode ser antes do primeiro login).
+ */
+export function calcularCalendario(dados, mes, agora) {
+  const hoje = dataSP(agora);
+  const jogo = criarJogo(dados, hoje);
+  const comeco = [jogo.inicio.leo, jogo.inicio.fran, dados.primeiroRegistro].filter(Boolean).sort()[0] ?? hoje;
+  const [de, fim] = [`${mes}-01`, fimDoMes(mes)];
+  const ate = fim < hoje ? fim : hoje;
+  const desafios = jogo.avaliados.filter((d) => d.situacao !== 'anulado');
+
+  /** Dia que ainda vem, hoje sem marcação ou antes do primeiro uso: "aberto", até no domingo. */
+  const situacao = (p, d) => {
+    const aberto = !jogo.registro[p].has(d) && (d >= hoje || !jogo.inicio[p] || d < jogo.inicio[p]);
+    return aberto ? 'futuro' : jogo.situacao(p, d);
+  };
+  const dias = intervalo(de, fim).map((data) => ({
+    data,
+    ...Object.fromEntries(PESSOAS.map((p) => [p, situacao(p, data)])),
+    // O desafio aparece no dia da falta, no dia em que foi lançado e no dia em que foi cumprido.
+    desafios: desafios.filter((d) => [d.data_falta, d.criado_dia, d.cumprido_em].includes(data))
+      .map(({ desafiante, desafiado, desafio, prenda, situacao: s }) => ({ desafiante, desafiado, desafio, prenda, situacao: s })),
+  }));
+  return {
+    mes,
+    primeiro: mesDe(comeco),
+    atual: mesDe(hoje),
+    hoje,
+    dias,
+    faltas: Object.fromEntries(PESSOAS.map((p) => [p, jogo.faltasDoMes(p, ate)])),
+    treinos: Object.fromEntries(PESSOAS.map((p) => [p, dias.filter((d) => d[p] === 'treino').length])),
   };
 }

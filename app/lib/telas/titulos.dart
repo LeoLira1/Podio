@@ -23,7 +23,7 @@ class TitulosTela extends StatelessWidget {
         for (final id in ['leo', 'fran', 'sofa'])
           Expanded(
             child: Column(children: [
-              Avatar(id, lado: 84),
+              Avatar(id, faltas: faltasDoAvatar(context, id), lado: 84),
               Text('${e.contagemTitulos[id]}', style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w500, color: claro)),
               Text(nomes[id]!, style: const TextStyle(fontSize: 18, color: apagado)),
             ]),

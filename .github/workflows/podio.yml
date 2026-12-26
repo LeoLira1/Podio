@@ -47,8 +47,10 @@ jobs:
         if: always()
         with: { name: telas, path: app/build/telas, retention-days: 14 }
 
-  # Compila o APK (com chave de teste) e abre em um Android de verdade.
+  # Compila o APK (com chave de teste) e abre em um Android de verdade. É o passo
+  # mais demorado: "[sem emulador]" na mensagem do envio pula só ele.
   testar-apk:
+    if: ${{ !contains(github.event.head_commit.message, '[sem emulador]') }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -98,7 +100,7 @@ jobs:
 
   publicar-api:
     needs: [testar-api, testar-app, testar-apk, segredos]
-    if: needs.segredos.outputs.prontos == 'sim'
+    if: ${{ !cancelled() && !failure() && needs.segredos.outputs.prontos == 'sim' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults: { run: { working-directory: api } }
@@ -150,6 +152,7 @@ jobs:
 
   publicar-apk:
     needs: publicar-api
+    if: ${{ !cancelled() && needs.publicar-api.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions: { contents: write }

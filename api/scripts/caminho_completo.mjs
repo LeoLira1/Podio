@@ -66,6 +66,10 @@ assert.equal(e.desafios[0].situacao, 'cumprido');
 assert.equal(lugar(e, 'fran').pontos, 30);
 console.log('ok: desafio lançado no celular, cumprido pela TV e pontos devolvidos');
 
+r = await pedir('GET', '/calendario?mes=2027-03', { chave: chave.tv, agora: SEG + 2 * DIA });
+assert.deepEqual(r.calendario?.faltas, e.mes);
+console.log('ok: o calendário tem as mesmas faltas do pódio');
+
 r = await pedir('GET', '/estado', { chave: chave.tv, agora: SEG + 7 * DIA });
 assert.equal(r.estado.titulos.semanas.length, 1);
 console.log('ok: semana fechada com título guardado');

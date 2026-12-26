@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'demo.dart';
 import 'pecas.dart';
 
 const versao = String.fromEnvironment('VERSAO', defaultValue: 'de teste');
@@ -36,7 +37,11 @@ class ConfigTela extends StatelessWidget {
       Botao.texto(
         c.demo ? 'Sair da demonstração' : 'Modo demonstração',
         aoTocar: () {
-          c.demo ? c.sairDemo() : c.entrarDemo();
+          if (!c.demo) {
+            abrir<void>(context, const DemoTela());
+            return;
+          }
+          c.sairDemo();
           aoPodio(context);
         },
       ),

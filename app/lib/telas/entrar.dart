@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../modelo.dart';
 import '../podio/desenhos.dart';
+import 'demo.dart';
 import 'pecas.dart';
 
 class CartaoPessoa extends StatelessWidget {
@@ -33,7 +34,7 @@ class EntrarTela extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Escopo.de(context);
-    final demo = Botao.texto('Ver demonstração', aoTocar: c.entrarDemo, tamanho: 16, altura: 48);
+    final demo = Botao.texto('Ver demonstração', aoTocar: () => abrir<void>(context, const DemoTela()), tamanho: 16, altura: 48);
     if (c.tv) return PinTela('tv', rodape: demo);
     return Tela(titulo: 'Quem é você?', rodape: demo, filhos: [
       Row(children: [

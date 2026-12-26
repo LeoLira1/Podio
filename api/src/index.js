@@ -1,7 +1,7 @@
 // API do Pódio (Cloudflare Worker). É a única que fala com o banco.
 import { abrirBanco } from './banco.js';
-import { calcularEstado, PESSOAS, NOMES, outra, SEMANAS_ABERTAS } from './regras.js';
-import { dataSP, somar, segundaDe, valida } from './datas.js';
+import { calcularEstado, calcularCalendario, PESSOAS, NOMES, outra, SEMANAS_ABERTAS } from './regras.js';
+import { dataSP, somar, segundaDe, valida, mesDe, mesValido, fimDoMes } from './datas.js';
 
 const MAX_ERROS = 5;
 const BLOQUEIO_MS = 15 * 60 * 1000;
@@ -90,6 +90,20 @@ export async function montarEstado(banco, agora) {
     await banco.lote(mudancas.map((t) => ['INSERT OR REPLACE INTO {titulos} (semana, campeao, leo, fran, sofa) VALUES (?, ?, ?, ?, ?)', t.semana, t.campeao, t.leo, t.fran, t.sofa]));
   }
   return estado;
+}
+
+async function montarCalendario(mes, banco, agora) {
+  if (!mesValido(mes) || mes > mesDe(dataSP(agora))) throw new Erro(400, 'Esse mês não existe no calendário.');
+  // Folga dos dois lados: semanas que cruzam o mês e desafios que começaram ou terminaram fora dele.
+  const [de, ate] = [somar(`${mes}-01`, -75), somar(fimDoMes(mes), 75)];
+  const [pessoas, dias, desafios, configuracoes, [{ primeiro }]] = await banco.lote([
+    [`SELECT id, primeiro_login FROM {pessoas} WHERE id <> 'sofa'`],
+    ['SELECT pessoa, data, tipo, marcado_em FROM {dias} WHERE data BETWEEN ? AND ?', de, ate],
+    ['SELECT * FROM {desafios} WHERE criado_dia BETWEEN ? AND ? ORDER BY criado_em', somar(de, 14), somar(ate, -60)],
+    ['SELECT desde, modo, meta FROM {configuracoes} ORDER BY desde'],
+    ['SELECT MIN(data) AS primeiro FROM {dias}'],
+  ]);
+  return calcularCalendario({ pessoas, dias, desafios, configuracoes, primeiroRegistro: primeiro }, mes, agora);
 }
 
 async function marcarDia(req, sessao, banco, agora) {
@@ -192,7 +206,7 @@ async function configurar(req, banco, agora) {
 }
 
 async function rotear(req, env, banco, agora) {
-  const { pathname } = new URL(req.url);
+  const { pathname, searchParams } = new URL(req.url);
   const rota = `${req.method} ${pathname}`;
   if (rota === 'GET /saude') {
     await banco.lote([['SELECT COUNT(*) AS n FROM {pessoas}']]);
@@ -204,6 +218,9 @@ async function rotear(req, env, banco, agora) {
   if (rota === 'POST /sair') {
     await banco.lote([['DELETE FROM {aparelhos} WHERE id = ?', sessao.id]]);
     return responder({ ok: true });
+  }
+  if (rota === 'GET /calendario') {
+    return responder({ quem: sessao.quem, agora, calendario: await montarCalendario(searchParams.get('mes'), banco, agora) });
   }
   let resultado;
   const opcao = /^\/opcoes(?:\/([\w-]{1,40}))?$/.exec(pathname);

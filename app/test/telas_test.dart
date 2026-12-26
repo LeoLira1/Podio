@@ -14,6 +14,8 @@ import 'package:podio/main.dart';
 import 'package:podio/modelo.dart';
 import 'package:podio/nativo.dart';
 import 'package:podio/podio/pintor.dart';
+import 'package:podio/podio/calendario.dart';
+import 'package:podio/telas/calendario.dart';
 import 'package:podio/telas/desafio.dart';
 import 'package:podio/telas/inicio.dart';
 import 'package:podio/telas/marcar.dart';
@@ -61,9 +63,22 @@ class ApiFalsa {
         c['tipo'] == null ? dias.remove(k) : dias[k] = c['tipo'] as String;
       }
     }
+    if (r.url.path == '/calendario') {
+      final mes = r.url.queryParameters['mes']!;
+      return json(200, {'agora': agora, 'calendario': mesFalso(mes)});
+    }
     return json(200, {...extra, 'agora': agora, 'estado': estado.json});
   });
 }
+
+/// Falta do Leo todo dia 1; o app começou em janeiro de 2027.
+Map<String, dynamic> mesFalso(String mes) => {
+  'mes': mes, 'primeiro': '2027-01', 'atual': '2027-03',
+  'dias': [for (var d = 1; d <= diasNoMes(mes); d++) {'data': '$mes-${'$d'.padLeft(2, '0')}', 'leo': d == 1 ? 'falta' : 'treino', 'fran': 'viagem', 'desafios': <dynamic>[]}],
+  'faltas': {'leo': 1, 'fran': 0}, 'treinos': {'leo': diasNoMes(mes) - 1, 'fran': 0},
+};
+
+PintorCalendario calendarioDaTela(WidgetTester t) => t.widgetList<CustomPaint>(find.byType(CustomPaint)).map((w) => w.painter).whereType<PintorCalendario>().first;
 
 Future<(Controle, ApiFalsa, NativoFalso)> preparar({String? quem = 'leo', bool tv = false, Map<String, Object> salvo = const {}, DateTime Function()? relogio}) async {
   SharedPreferences.setMockInitialValues({if (quem != null) ...{'quem': quem, 'chave': 'k'}, ...salvo});
@@ -279,6 +294,133 @@ void main() {
     await fechar(t);
   });
 
+  test('avatar: vira velhinho na 3ª falta e volta por correção ou na segunda', () {
+    final (antes, depois) = (estadoDemoAntes(), estadoDemo());
+    expect(Mudanca(antes, depois).envelheceu, {'leo'});
+    expect(Mudanca(depois, antes).rejuvenesceu, {'leo'});
+    final j = jsonDecode(jsonEncode(antes.json)) as Map<String, dynamic>;
+    j['semana'] = '2027-03-15';
+    for (final p in j['podio'] as List) {
+      p['faltas'] = 0;
+    }
+    final m = Mudanca(depois, Estado(j));
+    expect(m.rejuvenesceu, {'leo'});
+    expect((m.faltou.isEmpty, m.animar), (true, true));
+    expect(Mudanca(estadoDemoAntes(CasoDemo.dois), estadoDemo(CasoDemo.dois)).envelheceu, {'leo', 'fran'});
+  });
+
+  test('calendário: tamanho dos meses, 6 semanas e virada de ano', () {
+    expect(['2027-02', '2028-02', '2027-04', '2027-12'].map(diasNoMes), [28, 29, 30, 31]);
+    expect(MedidasCalendario('2027-05').semanas, 6);
+    expect(MedidasCalendario('2027-02').semanas, 4);
+    expect((somarMes('2026-12', 1), somarMes('2027-01', -1)), ('2027-01', '2026-12'));
+  });
+
+  test('calendário: sem internet mostra o que ficou salvo', () async {
+    final (c, api, _) = await preparar();
+    await c.atualizar();
+    api.online = false;
+    final prefs = await SharedPreferences.getInstance();
+    final c2 = Controle(api: Api(cliente: api.cliente, endereco: 'https://api'), prefs: prefs, nativo: NativoFalso(), relogio: () => DateTime.fromMillisecondsSinceEpoch(api.agora));
+    await c2.iniciar();
+    await c2.abrirMes('2027-03');
+    expect(c2.calendario('2027-03')!.faltas('leo'), 1);
+    expect(c2.primeiroMes, '2027-01');
+    await c2.abrirMes('2027-02');
+    expect((c2.calendario('2027-02'), c2.mesFalhou('2027-02')), (null, true));
+  });
+
+  testWidgets('celular: calendário abre pelo botão, troca de mês e mostra o dia', (t) async {
+    final (c, _, _) = await preparar();
+    await montar(t, c);
+    await foto(t, 'cel_inicio_calendario');
+    await t.tap(find.text('Calendário'));
+    await t.pumpAndSettle();
+    expect(calendarioDaTela(t).mes, '2027-03');
+    await t.timedDrag(find.byType(PageView), const Offset(300, 0), const Duration(milliseconds: 200));
+    await t.pumpAndSettle();
+    expect(calendarioDaTela(t).mes, '2027-02');
+    await foto(t, 'cel_calendario');
+    final q = t.getRect(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is PintorCalendario));
+    await t.tapAt(q.topLeft + const Offset(20, 28)); // seta do topo
+    await t.pumpAndSettle();
+    expect(calendarioDaTela(t).mes, '2027-01');
+    await t.tapAt(q.topRight + const Offset(-20, 28));
+    await t.pumpAndSettle();
+    expect(calendarioDaTela(t).mes, '2027-02');
+    await t.tapAt(q.topLeft + MedidasCalendario('2027-02').dia(1).center * (q.width / 360));
+    await t.pumpAndSettle();
+    expect(find.text('Segunda, 01/02/2027'), findsOneWidget);
+    expect(find.text('Leo: Falta'), findsOneWidget);
+    await foto(t, 'cel_quadro');
+    await fechar(t);
+  });
+
+  testWidgets('TV: calendário pelas setas, volta para onde estava e 2 minutos de espera', (t) async {
+    final (c, api, _) = await preparar(quem: 'tv', tv: true);
+    api.agora = DateTime.utc(2027, 3, 2, 15).millisecondsSinceEpoch;
+    await montar(t, c, tv: true);
+    const direita = LogicalKeyboardKey.arrowRight, esquerda = LogicalKeyboardKey.arrowLeft;
+    const cima = LogicalKeyboardKey.arrowUp, baixo = LogicalKeyboardKey.arrowDown;
+    (String, int?) onde() => (calendarioDaTela(t).mes, calendarioDaTela(t).foco);
+    await tecla(t, direita);
+    expect(onde(), ('2027-03', 2));
+    await tecla(t, esquerda, 2);
+    expect(onde(), ('2027-02', 28));
+    await tecla(t, baixo);
+    expect(onde(), ('2027-03', 7));
+    await tecla(t, cima);
+    expect(onde(), ('2027-03', 0));
+    await tecla(t, esquerda, 3);
+    expect(onde(), ('2027-01', 0)); // não passa do primeiro uso
+    await tecla(t, baixo);
+    await tecla(t, LogicalKeyboardKey.select);
+    expect(find.text('Leo: Falta'), findsOneWidget);
+    await foto(t, 'tv_quadro');
+    await tecla(t, LogicalKeyboardKey.select);
+    expect(find.text('Leo: Falta'), findsNothing);
+    await foto(t, 'tv_calendario');
+    await t.binding.handlePopRoute();
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byType(CalendarioTela), findsNothing);
+    // Pela tela "Quem é você?", e volta para ela.
+    await tecla(t, baixo, 2);
+    await foto(t, 'tv_quem_calendario');
+    await tecla(t, LogicalKeyboardKey.select);
+    expect(find.byType(CalendarioTela), findsOneWidget);
+    await t.binding.handlePopRoute();
+    await t.pump();
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byType(QuemTela), findsOneWidget);
+    await tecla(t, LogicalKeyboardKey.select);
+    await t.pump(const Duration(seconds: 110));
+    expect(find.byType(CalendarioTela), findsOneWidget);
+    await t.pump(const Duration(seconds: 12));
+    await t.pump(const Duration(seconds: 1));
+    expect(find.byType(CalendarioTela), findsNothing);
+    await fechar(t);
+  });
+
+  testWidgets('demonstração: escolhas funcionam e não usam a API', (t) async {
+    final (c, api, _) = await preparar(quem: null, tv: true);
+    await montar(t, c, tv: true);
+    await t.tap(find.text('Ver demonstração'));
+    await t.pumpAndSettle();
+    await foto(t, 'tv_demo');
+    await t.tap(find.text('Os dois com 3 faltas'));
+    for (var i = 0; i < 7; i++) {
+      await t.pump(const Duration(seconds: 1));
+    }
+    await foto(t, 'tv_velhinhos');
+    expect(['leo', 'fran'].every(pintorDaTela(t).estado.velhinho), true);
+    await tecla(t, LogicalKeyboardKey.arrowRight);
+    await foto(t, 'tv_calendario_demo');
+    expect(calendarioDaTela(t).mes, mesDemo);
+    expect(api.pedidos, isEmpty);
+    await fechar(t);
+  });
+
   testWidgets('TV: rodapé e correção alcançáveis pelas setas', (t) async {
     final (c, _, _) = await preparar(quem: 'tv', tv: true);
     await montar(t, c, tv: true);
@@ -374,6 +516,23 @@ void main() {
       variar((j) => j['podio'] = podio([('leo', 60, 0), ('fran', 40, 1), ('sofa', 10, 0)])),
     ];
     await t.runAsync(() async {
+      // Quadros da troca de avatar, ida e volta, e um mês de 6 semanas.
+      final g = ui.PictureRecorder();
+      final tela = Canvas(g)..drawColor(const Color(0xFF14161C), BlendMode.src);
+      final (antes, depois) = (estadoDemoAntes(CasoDemo.fran), estadoDemo(CasoDemo.fran));
+      for (final (i, passo) in [0.3, 0.42, 0.5, 0.58, 1.0].indexed) {
+        for (final (l, m) in [Mudanca(antes, depois), Mudanca(depois, antes)].indexed) {
+          tela.save();
+          tela.translate(370.0 * i, 340.0 * l);
+          tela.clipRect(const Rect.fromLTWH(0, 0, 360, 335));
+          PintorPodio(m.depois, mudanca: m, t: passo).paint(tela, medidasCelular.tamanho);
+          tela.restore();
+        }
+      }
+      tela.translate(1850, 0);
+      final maio = PintorCalendario('2027-05', Calendario(mesFalso('2027-05')), foco: 31);
+      maio.paint(tela, maio.medidas.tamanho);
+      await salvar(await g.endRecording().toImage(2220, 680), 'troca_avatar');
       for (final (n, m) in [('cel', medidasCelular), ('tv', medidasTv)]) {
         final g = ui.PictureRecorder();
         final tela = Canvas(g)..drawColor(const Color(0xFF14161C), BlendMode.src);

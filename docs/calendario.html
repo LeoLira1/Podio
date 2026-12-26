@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Calendário - layout aprovado</title>
+<style>
+body{margin:0;background:#14161c;font-family:"Open Sans",Roboto,Arial,sans-serif;line-height:1.4}
+.w{box-sizing:border-box;width:360px;margin:0 auto;padding:10px;background:#14161c;color:#f1f1f1;font-size:12px}
+.topo{display:flex;justify-content:space-between;align-items:center;font-size:18px;font-weight:500;padding:4px 4px 12px}
+.c{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.sem{color:#d1d1d1;margin-bottom:4px}
+.d{background:#1f222b;border-radius:6px;padding:3px}
+.d i{display:flex;align-items:center;justify-content:center;height:22px;border-radius:4px;margin-top:3px;background:#343844;color:#b3b3b3}
+svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.d .f{background:#E24B4A;color:#fff}
+.d .f svg{width:20px;height:20px}
+.d .l{background:#085041;color:#9FE1CB}
+.d .n{background:#712B13;color:#F5C4B3}
+.leg{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:center;margin:12px 0;color:#d1d1d1}
+.leg svg{vertical-align:-2px}
+.mes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.k{border-radius:8px;padding:8px;text-align:center;font-size:13px;background:#343844}
+.k div{font-size:32px;font-weight:500;line-height:1.1}
+.k.pior{background:#791F1F;color:#FCEBEB}
+</style>
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0">
+<symbol id="treino" viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></symbol>
+<symbol id="falta" viewBox="0 0 24 24"><path d="M18 6l-12 12M6 6l12 12"/></symbol>
+<symbol id="descanso" viewBox="0 0 24 24"><path d="M12 3c.132 0 .263 0 .393 0a7.5 7.5 0 0 0 7.92 12.446a9 9 0 1 1 -8.313 -12.454z"/></symbol>
+<symbol id="doente" viewBox="0 0 24 24"><path d="M8 8V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM10 14h4M12 12v4"/></symbol>
+<symbol id="viagem" viewBox="0 0 24 24"><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M7 7h10a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM9 11v5M15 11v5"/></symbol>
+<symbol id="aberto" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/></symbol>
+<symbol id="ant" viewBox="0 0 24 24"><path d="M15 6l-6 6l6 6"/></symbol>
+<symbol id="prox" viewBox="0 0 24 24"><path d="M9 6l6 6l-6 6"/></symbol>
+</svg>
+<div class="w">
+<div class="topo"><svg><use href="#ant"/></svg>Janeiro 2027<svg><use href="#prox"/></svg></div>
+<div class="c sem"><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span><span>Dom</span></div>
+<div class="c" id="cal"></div>
+<div class="leg"><span>Em cima: Leo</span><span>Embaixo: Fran</span><span style="color:#F09595"><svg><use href="#falta"/></svg> Falta</span><span><svg><use href="#doente"/></svg> Doente</span><span><svg><use href="#viagem"/></svg> Viagem</span><span><svg><use href="#descanso"/></svg> Descanso</span></div>
+<div class="mes"><div class="k pior"><div>9 faltas</div>Leo, 16 treinos</div><div class="k"><div>2 faltas</div>Fran, 24 treinos</div></div>
+</div>
+<script>
+const leo=[6,7,8,13,14,20,23,27,28],fran=[9,21],doente=[15];
+const q=(faltas,d,justif,cor)=>{const t=d%7===3?'descanso':justif.includes(d)?'doente':faltas.includes(d)?'falta':'treino';return `<i class="${t==='falta'?'f':t==='treino'?cor:''}"><svg><use href="#${t}"/></svg></i>`};
+let h='<span></span>'.repeat(4);
+for(let d=1;d<=31;d++)h+=`<div class="d">${d}${q(leo,d,doente,'l')}${q(fran,d,[],'n')}</div>`;
+document.getElementById('cal').innerHTML=h;
+</script>
+</body>
+</html>

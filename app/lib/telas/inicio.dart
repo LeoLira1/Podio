@@ -7,6 +7,7 @@ import '../modelo.dart';
 import '../podio/desenhos.dart';
 import '../podio/pintor.dart';
 import '../podio/podio.dart';
+import 'calendario.dart';
 import 'config.dart';
 import 'entrar.dart';
 import 'marcar.dart';
@@ -62,7 +63,8 @@ class PodioCelular extends StatelessWidget {
   }
 }
 
-/// TV: o pódio preenche a tela. OK abre o desafio; cima ou baixo, "Quem é você?".
+/// TV: o pódio preenche a tela. OK abre o desafio; cima ou baixo, "Quem é
+/// você?"; direita, o calendário.
 class PodioTv extends StatefulWidget {
   const PodioTv({super.key});
 
@@ -93,6 +95,7 @@ class _PodioTvState extends State<PodioTv> {
       _t = Timer(const Duration(seconds: 5), () => setState(() => _foco = false));
       setState(() => _foco = true);
       if (ok) abrirDesafio(context);
+      if (k == LogicalKeyboardKey.arrowRight) abrirCalendario(context);
       if (vertical) abrir<void>(context, const QuemTela());
     }
     return KeyEventResult.handled;
@@ -133,6 +136,8 @@ class QuemTela extends StatelessWidget {
           Expanded(child: CartaoPessoa(id, autofoco: id == 'leo', faltas: e?.lugar(id).faltas ?? 0, aoTocar: () => abrir<void>(context, PessoaTela(id)))),
         ],
       ]),
+      vao,
+      const BotaoCalendario(),
     ]);
   }
 }

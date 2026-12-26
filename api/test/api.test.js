@@ -25,7 +25,7 @@ async function ambiente(env = {}) {
 
 test('sem entrar, ninguém vê nem muda nada', async () => {
   const { pedir } = await ambiente();
-  for (const [m, r] of [['GET', '/estado'], ['POST', '/dias'], ['POST', '/desafios'], ['PUT', '/configuracoes'], ['POST', '/opcoes'], ['DELETE', '/opcoes/d1']]) {
+  for (const [m, r] of [['GET', '/estado'], ['GET', '/calendario?mes=2027-03'], ['POST', '/dias'], ['POST', '/desafios'], ['PUT', '/configuracoes'], ['POST', '/opcoes'], ['DELETE', '/opcoes/d1']]) {
     assert.equal((await pedir(m, r)).status, 401, r);
   }
   assert.equal((await pedir('GET', '/estado', { chave: 'a'.repeat(64) })).status, 401);
@@ -138,6 +138,22 @@ test('títulos são gravados uma vez e corrigidos se um dia mudar', async () => 
   assert.equal(db.prepare('SELECT campeao FROM titulos').get().campeao, 'sofa');
   for (let i = 1; i < 6; i++) await pedir('POST', '/dias', { chave, agora, corpo: { tipo: 'treino', corrigir: true, data: `2027-03-${String(8 + i).padStart(2, '0')}` } });
   assert.deepEqual({ ...db.prepare('SELECT campeao, leo FROM titulos').get() }, { campeao: 'leo', leo: 50 });
+});
+
+test('calendário: os números batem com o pódio e o desafio aparece no dia', async () => {
+  const { pedir, entrar } = await ambiente();
+  const [leo, fran] = [await entrar('leo'), await entrar('fran')];
+  await pedir('POST', '/dias', { chave: fran, corpo: { tipo: 'treino' } });
+  await pedir('POST', '/desafios', { chave: fran, corpo: { desafiado: 'leo', desafio: 'd1', prenda: 'p1' }, agora: SEG + DIA });
+  await pedir('POST', '/dias', { chave: leo, corpo: { tipo: 'treino' }, agora: SEG + 2 * DIA });
+  const agora = SEG + 4 * DIA;
+  const { estado } = await pedir('GET', '/estado', { chave: leo, agora });
+  const { calendario: c } = await pedir('GET', '/calendario?mes=2027-03', { chave: leo, agora });
+  assert.deepEqual(c.faltas, estado.mes);
+  assert.deepEqual([c.primeiro, c.atual, c.dias.length, c.treinos.leo], ['2027-03', '2027-03', 31, 1]);
+  assert.deepEqual(c.dias.filter((d) => d.desafios.length).map((d) => d.data), ['2027-03-08', '2027-03-09', '2027-03-10']);
+  assert.equal(c.dias[9].desafios[0].situacao, 'cumprido');
+  for (const m of ['2027-04', '2027-13', 'x', '']) assert.equal((await pedir('GET', `/calendario?mes=${m}`, { chave: leo, agora })).status, 400);
 });
 
 test('listas e configurações', async () => {

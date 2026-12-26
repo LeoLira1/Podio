@@ -140,12 +140,84 @@ class Controle extends ChangeNotifier {
       final r = await api.pedir('GET', '/estado');
       // Uma marcação feita durante a busca já trouxe dados mais novos.
       if (antes == _pedidos) _receber(r);
+      await _atualizarCalendario();
     } on SemInternet {
       // Fica com os últimos dados salvos; a manchete avisa depois de 1 hora.
     } on Recusado catch (e) {
       if (e.sair) await _esquecer();
     }
     _avisar();
+  }
+
+  // ------------------------------------------------------------- calendário
+
+  final _calendarios = <String, Calendario>{};
+  final _falharam = <String>{};
+  String? _mesAberto;
+
+  /// Estado que valia na última busca do mês atual.
+  String? _calendarioDe;
+
+  String get mesAtual => demo ? mesDemo : hoje.substring(0, 7);
+  String get primeiroMes {
+    final p = demo ? mesDemo : prefs.getString('primeiro_mes') ?? mesAtual;
+    return p.compareTo(mesAtual) < 0 ? p : mesAtual;
+  }
+
+  /// O mês recebido por último ou o que ficou salvo no aparelho.
+  Calendario? calendario(String mes) {
+    if (demo) return calendarioDemo();
+    if (_calendarios[mes] case final c?) return c;
+    try {
+      final t = prefs.getString('mes_$mes');
+      return t == null ? null : _calendarios[mes] = Calendario(jsonDecode(t) as Map<String, dynamic>);
+    } on Object {
+      return null;
+    }
+  }
+
+  /// A última busca deste mês não funcionou.
+  bool mesFalhou(String mes) => _falharam.contains(mes);
+
+  /// Mês que está na tela: passa a ser atualizado junto com o pódio.
+  Future<void> abrirMes(String? mes) async {
+    _mesAberto = mes;
+    if (mes == null || demo || quem == null) return;
+    try {
+      await _buscarMes(mes);
+    } on SemInternet {
+      // Fica com o que está salvo.
+    } on Recusado catch (e) {
+      if (e.sair) await _esquecer();
+    }
+    _avisar();
+  }
+
+  Future<void> _buscarMes(String mes) async {
+    try {
+      final j = (await api.pedir('GET', '/calendario?mes=$mes'))['calendario'];
+      if (j == null || quem == null) return;
+      final texto = jsonEncode(j);
+      _falharam.remove(mes);
+      if (texto == prefs.getString('mes_$mes')) return;
+      final c = _calendarios[mes] = Calendario(j as Map<String, dynamic>);
+      await prefs.setString('mes_$mes', texto);
+      await prefs.setString('primeiro_mes', c.primeiro);
+    } on Exception {
+      _falharam.add(mes);
+      rethrow;
+    }
+  }
+
+  /// O mês aberto acompanha o pódio; o atual fica salvo para ver sem internet.
+  Future<void> _atualizarCalendario() async {
+    if (_mesAberto case final m?) await _buscarMes(m);
+    final e = _estado;
+    if (e == null) return;
+    final agora = jsonEncode(e.json);
+    if (agora == _calendarioDe) return;
+    if (mesAtual != _mesAberto) await _buscarMes(mesAtual);
+    _calendarioDe = agora;
   }
 
   int _pedidos = 0;
@@ -230,7 +302,9 @@ class Controle extends ChangeNotifier {
     api.chave = null;
     _estado = null;
     mostrado = null;
-    for (final k in ['quem', 'chave', 'estado', 'mostrado']) {
+    _calendarios.clear();
+    _calendarioDe = null;
+    for (final k in ['quem', 'chave', 'estado', 'mostrado', 'primeiro_mes', ...prefs.getKeys().where((k) => k.startsWith('mes_'))]) {
       await prefs.remove(k);
     }
   }
@@ -352,10 +426,10 @@ class Controle extends ChangeNotifier {
 
   Estado? _mostradoReal;
 
-  void entrarDemo() {
+  void entrarDemo([CasoDemo caso = CasoDemo.leo]) {
     _mostradoReal = mostrado;
-    _demo = estadoDemo();
-    mostrado = estadoDemoAntes(); // começa com a animação da falta
+    _demo = estadoDemo(caso);
+    mostrado = estadoDemoAntes(caso); // começa com a animação da falta
     _avisar();
   }
 

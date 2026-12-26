@@ -89,6 +89,9 @@ class Mudanca {
         faltou.add(p);
       }
       int treinos(Estado e) => e.dias(p).where((d) => d == 'treino').length;
+      final (velhoAntes, velho) = (antes.velhinho(p), depois.velhinho(p));
+      if (velho && !velhoAntes) envelheceu.add(p);
+      if (velhoAntes && !velho) rejuvenesceu.add(p);
       if (treinos(depois) > (mesmaSemana ? treinos(antes) : 0)) treinou.add(p);
     }
     trocou = List.generate(3, (i) => i)
@@ -98,9 +101,13 @@ class Mudanca {
   final Estado antes, depois;
   final faltou = <String>{};
   final treinou = <String>{};
+
+  /// Passou para 3 faltas ou mais, ou voltou a ter menos de 3.
+  final envelheceu = <String>{};
+  final rejuvenesceu = <String>{};
   late final bool trocou;
 
-  bool get animar => trocou || faltou.isNotEmpty || treinou.isNotEmpty;
+  bool get animar => trocou || faltou.isNotEmpty || treinou.isNotEmpty || envelheceu.isNotEmpty || rejuvenesceu.isNotEmpty;
 }
 
 /// Momento (0 a 1) em que o X bate no avatar e o som toca.
@@ -134,13 +141,13 @@ class PintorPodio extends CustomPainter {
     canvas.scale(size.width / medidas.tamanho.width);
     final e = _textos;
 
-    _caixa(
+    pintarCaixa(
       canvas,
       medidas.manchete,
       e.temFalta ? const Color(0xFFA32D2D) : const Color(0xFF085041),
       medidas.raio,
     );
-    _texto(canvas, manchete ?? e.manchete, Offset(medidas.manchete.center.dx, medidas.centroManchete), medidas.fonteManchete, _branco, max: medidas.manchete.width - 12);
+    escrever(canvas, manchete ?? e.manchete, Offset(medidas.manchete.center.dx, medidas.centroManchete), medidas.fonteManchete, _branco, max: medidas.manchete.width - 12);
 
     canvas.save();
     canvas.translate(medidas.origemSvg.dx, medidas.origemSvg.dy);
@@ -183,6 +190,15 @@ class PintorPodio extends CustomPainter {
             final u = _fase(t, instanteImpacto, 0.36);
             tremor = 4 * math.sin(u * math.pi * 6) * (1 - u);
           }
+          // Vira velhinho: treme cada vez mais até sumir na fumaça. A volta é o contrário.
+          if (m != null && m.envelheceu.contains(p.id) && t < 0.5) {
+            final u = _fase(t, instanteImpacto, 0.48);
+            tremor = 4 * math.sin(u * math.pi * 14) * (0.4 + 0.6 * u);
+          }
+          if (m != null && m.rejuvenesceu.contains(p.id) && t > 0.5) {
+            final u = 1 - _fase(t, 0.52, 0.8);
+            tremor = 4 * math.sin(u * math.pi * 14) * (0.4 + 0.6 * u);
+          }
           return _Ator(
             p.id, a, b, anda,
             _centro[a] + (_centro[b] - _centro[a]) * anda,
@@ -203,6 +219,11 @@ class PintorPodio extends CustomPainter {
       } else {
         canvas.translate(a.cx - 42 + a.tremor, a.topo - 86 + a.pulo);
         desenharPessoa(canvas, id, humor(_textos.lugar(id).faltas));
+        // O avatar troca em t = 0,5, no momento em que a fumaça cobre tudo.
+        if (m != null && (m.envelheceu.contains(id) || m.rejuvenesceu.contains(id))) {
+          canvas.translate(-a.tremor, 0);
+          desenharFumaca(canvas, _fase(t, 0.34, 0.66));
+        }
       }
       canvas.restore();
     }
@@ -299,11 +320,11 @@ class PintorPodio extends CustomPainter {
     final m = medidas;
     double x(int i) => m.celulaX + i * (m.celula.width + m.vao);
     for (var i = 0; i < 7; i++) {
-      _texto(canvas, _semana[i], Offset(x(i) + m.celula.width / 2, m.dias), m.fonteDias, const Color(0xFFD1D1D1), peso: FontWeight.w400);
+      escrever(canvas, _semana[i], Offset(x(i) + m.celula.width / 2, m.dias), m.fonteDias, const Color(0xFFD1D1D1), peso: FontWeight.w400);
     }
     for (final (n, id) in ['leo', 'fran'].indexed) {
       final y = m.linhas[n];
-      _texto(canvas, nomes[id]!, Offset(m.nomeX, y + m.celula.height / 2 + m.ajusteNome), m.fonteNome, const Color(0xFFF1F1F1), esquerda: true);
+      escrever(canvas, nomes[id]!, Offset(m.nomeX, y + m.celula.height / 2 + m.ajusteNome), m.fonteNome, const Color(0xFFF1F1F1), esquerda: true);
       final dias = e.dias(id);
       for (var i = 0; i < 7; i++) {
         final r = Offset(x(i), y) & m.celula;
@@ -312,7 +333,7 @@ class PintorPodio extends CustomPainter {
           'falta' => (const Color(0xFFE24B4A), _branco, 1.4),
           _ => (const Color(0xFF343844), const Color(0xFFB3B3B3), 1.0),
         };
-        _caixa(canvas, r, fundo, m.raio * 0.75);
+        pintarCaixa(canvas, r, fundo, m.raio * 0.75);
         desenharIcone(canvas, dias[i], r.center, m.icone * lado, cor);
       }
     }
@@ -324,16 +345,16 @@ class PintorPodio extends CustomPainter {
       final pior = n[id]! > n[id == 'leo' ? 'fran' : 'leo']!;
       final r = medidas.contadores[i];
       final cor = pior ? const Color(0xFFFCEBEB) : const Color(0xFFF1F1F1);
-      _caixa(canvas, r, pior ? _vermelhoEscuro : const Color(0xFF343844), medidas.raio);
-      _texto(canvas, '${n[id]}', Offset(r.center.dx, r.top + medidas.numero), medidas.fonteNumero, cor);
+      pintarCaixa(canvas, r, pior ? _vermelhoEscuro : const Color(0xFF343844), medidas.raio);
+      escrever(canvas, '${n[id]}', Offset(r.center.dx, r.top + medidas.numero), medidas.fonteNumero, cor);
       final t = n[id] == 1 ? rotulo.replaceFirst('faltas', 'falta') : rotulo;
-      _texto(canvas, t, Offset(r.center.dx, r.top + medidas.rotulo), medidas.fonteRotulo, cor, peso: FontWeight.w400, max: r.width - 8);
+      escrever(canvas, t, Offset(r.center.dx, r.top + medidas.rotulo), medidas.fonteRotulo, cor, peso: FontWeight.w400, max: r.width - 8);
     }
   }
 
   void _desenharBotao(Canvas canvas, Estado e) {
     final r = medidas.botao, fonte = medidas.fonteBotao;
-    _caixa(canvas, r, const Color(0xFFFAC775), medidas.raio);
+    pintarCaixa(canvas, r, const Color(0xFFFAC775), medidas.raio);
     const cor = Color(0xFF412402);
     var linhas = e.botao.split('\n');
     if (linhas.length == 1 && _medir(linhas.first, fonte, FontWeight.w500, cor).width > medidas.quebrarBotao) {
@@ -344,11 +365,11 @@ class PintorPodio extends CustomPainter {
       }
     }
     if (linhas.length == 1) {
-      _texto(canvas, linhas.first, r.center.translate(0, medidas.ajusteBotao), fonte, cor, max: r.width - 24);
+      escrever(canvas, linhas.first, r.center.translate(0, medidas.ajusteBotao), fonte, cor, max: r.width - 24);
     } else {
       final f = fonte * 0.87;
-      _texto(canvas, linhas[0], r.center.translate(0, -f * 0.7), f, cor, max: r.width - 16);
-      _texto(canvas, linhas[1], r.center.translate(0, f * 0.7), f, cor, max: r.width - 16);
+      escrever(canvas, linhas[0], r.center.translate(0, -f * 0.7), f, cor, max: r.width - 16);
+      escrever(canvas, linhas[1], r.center.translate(0, f * 0.7), f, cor, max: r.width - 16);
     }
     if (foco) {
       canvas.drawRRect(
@@ -363,7 +384,7 @@ class PintorPodio extends CustomPainter {
 
   // --------------------------------------------------------------- textos
 
-  static void _caixa(Canvas c, Rect r, Color cor, double raio) =>
+  static void pintarCaixa(Canvas c, Rect r, Color cor, double raio) =>
       c.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(raio)), Paint()..color = cor);
 
   static TextPainter _medir(String texto, double tamanho, FontWeight peso, Color cor) => TextPainter(
@@ -376,7 +397,7 @@ class PintorPodio extends CustomPainter {
   )..layout();
 
   /// Centraliza a caixa da fonte no ponto, como o navegador faz com line-height.
-  static void _texto(
+  static void escrever(
     Canvas c, String texto, Offset centro, double tamanho, Color cor, {
     FontWeight peso = FontWeight.w500, double max = double.infinity, bool esquerda = false,
   }) {

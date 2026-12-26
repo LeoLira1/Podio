@@ -21,6 +21,10 @@ class Escopo extends InheritedNotifier<Controle> {
   static Controle ler(BuildContext c) => c.getInheritedWidgetOfExactType<Escopo>()!.notifier!;
 }
 
+/// Nas telas em que o avatar aparece sempre acordado, só o velhinho o substitui.
+int faltasDoAvatar(BuildContext c, String id) =>
+    id != 'sofa' && (Escopo.de(c).estado?.velhinho(id) ?? false) ? 3 : 0;
+
 Future<T?> abrir<T>(BuildContext c, Widget tela) =>
     Navigator.of(c).push<T>(MaterialPageRoute(builder: (_) => tela));
 
@@ -182,6 +186,16 @@ class Texto extends StatelessWidget {
 
 const vao = SizedBox(height: 10, width: 10);
 
+/// Marca as telas para olhar com calma: na TV, esperam 2 minutos.
+class EsperaLonga extends StatelessWidget {
+  const EsperaLonga({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
 /// Na TV, 15 segundos sem mexer no controle voltam para o pódio.
 class Inatividade extends StatefulWidget {
   const Inatividade({super.key, required this.navegador, required this.child});
@@ -206,8 +220,9 @@ class _InatividadeState extends State<Inatividade> {
   void _reiniciar() {
     _t?.cancel();
     // O teclado da TV não avisa o app a cada letra; quem escreve ganha tempo.
-    final escrevendo = FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
-    _t = Timer(escrevendo ? const Duration(minutes: 2) : Inatividade.espera, () {
+    final foco = FocusManager.instance.primaryFocus?.context;
+    final calma = foco?.findAncestorWidgetOfExactType<EditableText>() != null || foco?.findAncestorWidgetOfExactType<EsperaLonga>() != null;
+    _t = Timer(calma ? const Duration(minutes: 2) : Inatividade.espera, () {
       widget.navegador.currentState?.popUntil((r) => r.isFirst);
     });
   }

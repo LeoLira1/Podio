@@ -13,6 +13,9 @@ class Estado {
   ];
   Lugar lugar(String id) => podio.firstWhere((p) => p.id == id);
 
+  /// 3 faltas ou mais na semana.
+  bool velhinho(String id) => lugar(id).faltas >= 3;
+
   /// Sete situações, de segunda a domingo.
   List<String> dias(String pessoa) =>
       (json['dias'][pessoa] as List).cast<String>();
@@ -51,3 +54,33 @@ const tipos = ['treino', 'doente', 'viagem', 'preguica'];
 /// Preguiça não fecha o dia: quem se arrepende ainda pode treinar.
 bool fechaODia(Object? antes, String? novo) =>
     tipos.contains(antes) && (antes != 'preguica' || novo == 'preguica');
+
+/// Um mês inteiro, como a API calculou.
+class Calendario {
+  Calendario(this.json) : dias = (json['dias'] as List).cast<Map<String, dynamic>>();
+
+  final Map<String, dynamic> json;
+  final List<Map<String, dynamic>> dias;
+
+  String get mes => json['mes'] as String;
+
+  /// Mês do primeiro uso do app.
+  String get primeiro => json['primeiro'] as String;
+  int faltas(String pessoa) => json['faltas'][pessoa] as int;
+  int treinos(String pessoa) => json['treinos'][pessoa] as int;
+}
+
+/// Soma [n] meses a "AAAA-MM".
+String somarMes(String mes, int n) {
+  final [a, m] = mes.split('-').map(int.parse).toList();
+  final d = DateTime.utc(a, m + n);
+  return '${d.year}-${'${d.month}'.padLeft(2, '0')}';
+}
+
+int diasNoMes(String mes) {
+  final [a, m] = mes.split('-').map(int.parse).toList();
+  return DateTime.utc(a, m + 1, 0).day;
+}
+
+/// Quadros vazios antes do dia 1 (a semana começa na segunda).
+int vaziosAntes(String mes) => DateTime.parse('$mes-01').weekday - 1;

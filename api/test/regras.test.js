@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { calcularEstado } from '../src/regras.js';
+import { calcularEstado, calcularCalendario } from '../src/regras.js';
 import * as F from '../src/frases.js';
-import { somar } from '../src/datas.js';
+import { somar, fimDoMes } from '../src/datas.js';
 
 // Semana de referência: segunda 2027-03-08 a domingo 2027-03-14.
 const S = ['2027-03-08', '2027-03-09', '2027-03-10', '2027-03-11', '2027-03-12', '2027-03-13', '2027-03-14'];
@@ -17,6 +17,43 @@ const calc = (agora, dias = [], extra = {}) => {
 };
 const de = (e, id) => e.estado.podio.find((p) => p.id === id);
 const desafio = (o = {}) => ({ id: 'x', desafiante: 'fran', desafiado: 'leo', desafio: 'treinar amanhã', prenda: 'lavar a louça', dias: 1, treinos: 1, data_falta: S[0], criado_dia: S[1], criado_em: as(S[1]), ...o });
+
+const cal = (mes, agora, dias = [], extra = {}) => {
+  const { login = S[0], ...resto } = extra;
+  return calcularCalendario({ pessoas: ['leo', 'fran'].map((id) => ({ id, primeiro_login: login })), dias, desafios: [], configuracoes: [], ...resto }, mes, agora);
+};
+
+test('calendário: meses de 28 a 31 dias e virada de ano', () => {
+  assert.deepEqual(['2027-02', '2028-02', '2027-04', '2026-12'].map(fimDoMes), ['2027-02-28', '2028-02-29', '2027-04-30', '2026-12-31']);
+  // A semana de 28/12 a 03/01 fica dividida entre os dois anos.
+  const o = { login: '2026-12-28' };
+  const [dez, jan] = ['2026-12', '2027-01'].map((m) => cal(m, as('2027-01-04'), [], o));
+  assert.deepEqual([dez.faltas.leo, jan.faltas.leo, jan.primeiro, jan.atual], [4, 2, '2026-12', '2027-01']);
+});
+
+test('calendário: futuro, hoje sem marcação e antes do primeiro uso ficam abertos', () => {
+  const c = cal('2027-03', as(S[2]), [reg('leo', S[1], 'doente')]);
+  const de = (d) => c.dias[Number(d.slice(8)) - 1].leo;
+  assert.deepEqual(['2027-03-07', S[0], S[1], S[2], S[3], S[6]].map(de), ['futuro', 'falta', 'doente', 'futuro', 'futuro', 'futuro']);
+});
+
+test('calendário e pódio contam as mesmas faltas, todo dia, nos dois modos', () => {
+  const dias = [reg('leo', '2027-03-29'), reg('leo', '2027-04-06', 'viagem'), reg('fran', '2027-04-01'), reg('fran', '2027-04-03', 'preguica'), reg('fran', '2027-04-07')];
+  for (const modo of ['diario', 'meta']) {
+    const o = { login: '2027-03-22', configuracoes: [{ desde: '2027-03-22', modo, meta: 4 }] };
+    for (let d = '2027-03-22'; d < '2027-05-01'; d = somar(d, 1)) {
+      const c = cal(d.slice(0, 7), as(d), dias, o);
+      const { estado } = calc(as(d), dias, o);
+      assert.deepEqual(c.faltas, estado.mes, `${modo} ${d}`);
+      for (const p of ['leo', 'fran']) assert.equal(c.dias.filter((x) => x[p] === 'falta').length, c.faltas[p]);
+    }
+  }
+});
+
+test('com os dois velhinhos a manchete é sempre a mesma', () => {
+  assert.equal(calc(as(S[2])).estado.manchete.texto === F.VELHINHOS, false);
+  for (const d of [S[3], S[5], S[6]]) assert.equal(calc(as(d)).estado.manchete.texto, 'O sofá venceu os dois velhinhos!');
+});
 
 test('treino vale +10 e falta vale -10 para a pessoa e +10 para o Sofá', () => {
   const e = calc(as(S[3]), [reg('leo', S[0]), reg('leo', S[1]), ...S.slice(0, 3).map((d) => reg('fran', d))]);
