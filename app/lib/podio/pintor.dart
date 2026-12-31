@@ -59,7 +59,7 @@ class Medidas {
 /// As medidas da tela para a quantidade de lugares deste estado.
 Medidas medidasPara(Medidas base, Estado e) {
   final n = e.podio.length;
-  if (n <= 3) return base;
+  if (n <= 3 || n == base.lugares) return base;
   return _feitas[(base, n)] ??= identical(base, medidasTv) ? _tvPara(n) : _celularPara(n);
 }
 

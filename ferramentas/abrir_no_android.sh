@@ -9,10 +9,10 @@ adb logcat -c
 foto() { adb exec-out screencap -p > "fotos/$1.png"; }
 vivo() { adb shell pidof $app > /dev/null || { adb logcat -d -s AndroidRuntime flutter | tail -60; echo "O app fechou sozinho: $1"; exit 1; }; }
 
-adb shell wm size 1080x2340; adb shell wm density 420
+adb shell wm size 1080x1920; adb shell wm density 420
 adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n $app/.MainActivity
 sleep 15; vivo celular; foto celular_1_quem
-adb shell input tap 540 2225; sleep 3; foto celular_2_demo
+adb shell input tap 540 1828; sleep 3; foto celular_2_demo
 adb shell input keyevent ENTER; sleep 7; foto celular_3_podio
 vivo "celular em demonstração"
 adb shell am force-stop $app

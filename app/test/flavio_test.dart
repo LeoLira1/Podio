@@ -197,6 +197,24 @@ void main() {
       await fechar(t);
     });
 
+    testWidgets('o pódio na tela usa as medidas do aparelho, com 3 e com 4 lugares', (t) async {
+      for (final tv in [false, true]) {
+        for (final flavio in [false, true]) {
+          final (c, api, _) = await preparar(quem: tv ? 'tv' : 'leo', tv: tv);
+          api.estado = estadoDemo(CasoDemo.leo, flavio);
+          await c.atualizar();
+          await montar(t, c, tv: tv);
+          if (!tv) await t.tap(find.text('Ver pódio'));
+          await correr(t, 1);
+          final p = pintorDaTela(t), base = tv ? medidasTv : medidasCelular;
+          expect(p.medidas, same(medidasPara(base, p.estado)), reason: 'tv $tv, flavio $flavio');
+          expect((p.medidas.lugares, p.medidas.tamanho.width), (flavio ? 4 : 3, base.tamanho.width));
+          await foto(t, '${tv ? 'tv' : 'cel'}_podio_${flavio ? 4 : 3}');
+          await fechar(t);
+        }
+      }
+    });
+
     test('calendário com três marcas cabe na TV e muda de tamanho no celular', () {
       final (dois, tres) = (MedidasCalendario('2027-01'), MedidasCalendario('2027-01', quantos: 3));
       expect(tres.tamanho.height, greaterThan(dois.tamanho.height));
