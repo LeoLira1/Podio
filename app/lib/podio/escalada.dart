@@ -293,36 +293,42 @@ class PintorEscalada extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (motor.vazio) return;
-    final c = canvas, m = motor, b = m.cena, tp = m.tp, noite = m._noite, z = m.camZ;
-    const w = larguraCena, h = alturaCena;
-    final cx = lim(m.camX, w / 2 / z, w - w / 2 / z), cy = lim(m.camY, h / 2 / z, h - h / 2 / z);
+    final c = canvas, m = motor, b = m.cena, tp = m.tp, noite = m._noite;
+    const w = larguraCena;
+    // Em 16:9 (TV e celular deitado) a cena é a do modelo. No celular em pé ela é
+    // mais alta: o chão fica no mesmo lugar, sobra céu em cima e a câmera chega
+    // um pouco mais perto quando não está mostrando a montanha toda.
+    final pedida = size.height * w / size.width, h = pedida > alturaCena + 2 ? pedida : alturaCena, sobra = h - alturaCena;
+    final z = m.camZ * (sobra > 0 ? 1 + .2 * lim((m.camZ - 1.3) / .7, 0, 1) : 1);
+    final cx = lim(m.camX, w / 2 / z, w - w / 2 / z), cy = lim(m.camY, h / 2 / z - sobra, alturaCena - h / 2 / z);
     final cores = ceu(noite), escuro = lim((noite - .62) / .2, 0, 1);
 
     c.save();
     c.scale(size.width / w);
-    c.clipRect(const Rect.fromLTWH(0, 0, w, h));
+    c.clipRect(Rect.fromLTWH(0, 0, w, h));
+    final meio = alturaCena - h / 2;
     // Cada camada anda uma parte ([k]) do que a câmera anda.
     void camada(double k, void Function() desenhar) {
       final zz = 1 + (z - 1) * k;
       c.save();
-      c.translate(w / 2 - (w / 2 + (cx - w / 2) * k) * zz, h / 2 - (h / 2 + (cy - h / 2) * k) * zz);
+      c.translate(w / 2 - (w / 2 + (cx - w / 2) * k) * zz, h / 2 - (meio + (cy - meio) * k) * zz);
       c.scale(zz);
       desenhar();
       c.restore();
     }
 
-    c.drawRect(const Rect.fromLTWH(0, 0, w, h), Paint()..shader = ui.Gradient.linear(Offset.zero, const Offset(0, h * .86), [cores[0], cores[1]]));
-    camada(.16, () => _astros(c, noite, escuro, tp));
+    c.drawRect(Rect.fromLTWH(0, 0, w, h), Paint()..shader = ui.Gradient.linear(Offset.zero, Offset(0, h * .86), [cores[0], cores[1]]));
+    camada(.16, () => _astros(c, noite, escuro, tp, sobra));
     camada(.32, () {
       cheio(c, cenario.serra1, cores[2]);
       for (final (i, n) in cenario.nuvens.indexed) {
-        if (!n.frente && i.isOdd) _nuvem(c, n, .5, noite, tp);
+        if (!n.frente && i.isOdd) _nuvem(c, n, .5, noite, tp, sobra * i / 6);
       }
     });
     camada(.55, () {
       cheio(c, cenario.serra2, cores[3]);
       for (final (i, n) in cenario.nuvens.indexed) {
-        if (!n.frente && i.isEven) _nuvem(c, n, .75, noite, tp);
+        if (!n.frente && i.isEven) _nuvem(c, n, .75, noite, tp, sobra * i / 6);
       }
       if (noite > .12 && noite < .6) {
         for (var i = 0; i < 4; i++) {
@@ -338,23 +344,27 @@ class PintorEscalada extends CustomPainter {
       }
     });
 
-    final neve = lim((300 - cy) / 110, 0, 1) * (z > 1.3 ? 1 : .5);
+    final neve = lim((300 - cy - sobra / 2 / z) / 110, 0, 1) * (z > 1.3 ? 1 : .5);
     if (neve > 0) {
       final cor = _branco.withValues(alpha: neve * .75);
       for (final (x, y, r, f) in cenario.flocos) {
         bola(c, (x + math.sin(tp + f) * 26 + tp * 14) % w, (y + tp * (26 + r * 13)) % h, r, cor);
       }
     }
-    if (b.fala != null) _balao(c, b, (cx, cy, z));
+    if (b.fala != null) _balao(c, b, (cx, cy, z), h);
     _painelDeCima(c, b, tp);
     c.restore();
   }
 
-  void _astros(Canvas c, double noite, double escuro, double tp) {
+  void _astros(Canvas c, double noite, double escuro, double tp, double sobra) {
     if (escuro > 0) {
       for (final (x, y, r, f) in cenario.estrelas) {
-        bola(c, x, y, r, _branco.withValues(alpha: escuro * (.45 + .55 * math.sin(tp * 1.4 + f).abs())));
+        bola(c, x, y * (1 + sobra / alturaCena) - sobra, r, _branco.withValues(alpha: escuro * (.45 + .55 * math.sin(tp * 1.4 + f).abs())));
       }
+    }
+    c.save();
+    c.translate(0, -sobra * .6);
+    if (escuro > 0) {
       for (var q = 0; q < 2; q++) {
         double y(double x) => 105 + q * 48 + math.sin(x * .008 + tp * .5 + q * 2) * 26 + math.sin(x * .021 - tp * .7) * 9;
         final a = escuro * .34;
@@ -384,13 +394,14 @@ class PintorEscalada extends CustomPainter {
         bola(c, 770.0 + a, y + d, r, Color.fromRGBO(211, 212, 242, escuro));
       }
     }
+    c.restore();
   }
 
-  void _nuvem(Canvas c, Nuvem n, double alfa, double noite, double tp) {
+  void _nuvem(Canvas c, Nuvem n, double alfa, double noite, double tp, [double sobe = 0]) {
     final x = ((n.x + tp * n.v + 200) % 1360) - 200;
     final p = Path();
     for (final (a, b, r) in const [(0, 0, 17), (20, -9, 21), (43, -3, 18), (62, 2, 12), (22, 5, 17)]) {
-      p.addOval(Rect.fromCircle(center: Offset(x + a * n.s, n.y + b * n.s), radius: r * n.s));
+      p.addOval(Rect.fromCircle(center: Offset(x + a * n.s, n.y - sobe + b * n.s), radius: r * n.s));
     }
     cheio(c, p, (noite > .7 ? const Color(0xFF8B90CC) : noite > .5 ? const Color(0xFFFFD2C0) : _branco).withValues(alpha: alfa));
   }
@@ -501,11 +512,11 @@ class PintorEscalada extends CustomPainter {
     }
   }
 
-  void _balao(Canvas c, Cena b, (double, double, double) camera) {
+  void _balao(Canvas c, Cena b, (double, double, double) camera, double h) {
     final (cx, cy, z) = camera;
     final (quem, texto) = b.fala!;
     final p = motor._pos(b, quem);
-    final x = (p.x - cx) * z + larguraCena / 2, y = math.max(216.0, (p.y - cy) * z + alturaCena / 2 - 62 * z - 12);
+    final x = (p.x - cx) * z + larguraCena / 2, y = math.max(216.0, (p.y - cy) * z + h / 2 - 62 * z - 12);
     final u = lim((motor._bt - .45) * 4.5, .01, 1), s = u < 1 ? u * (1.6 - .6 * u) : 1.0;
     final largo = math.min(larguraCena - 28, _largura(texto, 34) + 48), bx = lim(x, largo / 2 + 14, larguraCena - largo / 2 - 14);
     c.save();

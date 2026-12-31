@@ -893,6 +893,26 @@ void main() {
       expect(find.textContaining('Acampamento'), findsNothing);
       expect(find.text('Topo'), findsOneWidget);
       await foto(t, 'cel_escalada');
+      // A montanha preenche o que sobra da tela, e tudo cabe sem rolar.
+      final cena = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is PintorEscalada);
+      expect(t.getSize(cena).height, greaterThan(t.getSize(cena).width));
+      expect(t.getRect(find.textContaining('Deite o celular')).bottom, inInclusiveRange(800, 844));
+      final pintor = t.widget<CustomPaint>(cena).painter as PintorEscalada;
+      for (final (nome, noite) in [('dia', .3), ('noite', 1.0)]) {
+        for (final foco in ['grupo', 'topo']) {
+          pintor.motor.posicao([Cena(dura: 9, de: const {'leo': 1, 'fran': 0, 'sofa': 5}, para: const {'leo': 1, 'fran': 0, 'sofa': 5}, foco: foco, zoom: foco == 'topo' ? 1 : 2.3, manchete: 'O sofá está na frente dos dois!', cor: CorManchete.vermelha, dia: 'Sem. 5 · qui', ceu: noite)], estrelas: const {'leo': 1});
+          await correr(t, .5);
+          await foto(t, 'cel_escalada_${nome}_$foco');
+        }
+      }
+      // Celular pequeno: a cena não some, e a lista rola.
+      t.view.physicalSize = const Size(640, 1136);
+      await correr(t, .5);
+      expect(t.takeException(), isNull);
+      expect(t.getSize(cena).height, greaterThanOrEqualTo(180));
+      await foto(t, 'cel_escalada_pequeno');
+      t.view.physicalSize = const Size(780, 1688);
+      await correr(t, .5);
       await t.tap(find.text('Ver o filme do mês'));
       await correr(t, 1);
       expect(find.text('Pausar o filme'), findsOneWidget);

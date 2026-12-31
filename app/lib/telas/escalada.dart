@@ -272,9 +272,9 @@ class _EscaladaTelaState extends State<EscaladaTela> with SingleTickerProviderSt
 
   // -------------------------------------------------------------------- telas
 
-  Widget _cena() => AspectRatio(
-    aspectRatio: 16 / 9,
-    child: _modo == _Modo.espera
+  Widget _cena() => AspectRatio(aspectRatio: 16 / 9, child: _desenho());
+
+  Widget _desenho() => _modo == _Modo.espera
         ? Center(child: Texto(_c.mesFalhou('esc_${_c.mesAtual}') ? 'Sem internet. A Escalada ainda\nnão foi salva neste aparelho.' : 'Buscando os dados...'))
         : Semantics(
             label: 'Escalada do mês. ${[for (final id in [..._atual!.jogam, 'sofa']) '${nomes[id]}, ${plural(_atual!.degraus[id]!, 'degrau', 'degraus')}'].join('. ')}.',
@@ -283,8 +283,7 @@ class _EscaladaTelaState extends State<EscaladaTela> with SingleTickerProviderSt
               if (_pausado) const Center(child: _Selo('Pausado')),
               if (_dica && _modo == _Modo.aoVivo) const Align(alignment: Alignment(0, .94), child: _Selo('Aperte OK para ver o filme do mês')),
             ]),
-          ),
-  );
+          );
 
   @override
   Widget build(BuildContext context) {
@@ -313,21 +312,38 @@ class _EscaladaTelaState extends State<EscaladaTela> with SingleTickerProviderSt
             Expanded(child: Text(e == null ? 'Escalada' : 'Escalada de ${nomeDoMes(e.mes).split(' ').first.toLowerCase()}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w500, color: claro))),
             const SizedBox(width: 48),
           ]),
-          Listener(onPointerDown: (_) => _ficar(), child: _cena()),
-          if (e != null)
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(14),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Botao.texto(_modo != _Modo.filme ? 'Ver o filme do mês' : _pausado ? 'Continuar o filme' : 'Pausar o filme', cor: verde, aoTocar: _filme),
-                  vao,
-                  _Placar(e),
-                  vao,
-                  _Topo(e),
-                  const Texto('Deite o celular para ver em tela cheia.', tamanho: 14),
-                ]),
+          // A montanha ocupa todo o espaço que sobra; em tela baixa, fica em 16:9 e rola.
+          Expanded(
+            child: LayoutBuilder(
+              builder: (context, area) => SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: area.maxHeight),
+                  child: IntrinsicHeight(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Expanded(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: area.maxWidth * 9 / 16),
+                          child: Listener(onPointerDown: (_) => _ficar(), child: _desenho()),
+                        ),
+                      ),
+                      if (e != null)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(14, 14, 14, 4),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            Botao.texto(_modo != _Modo.filme ? 'Ver o filme do mês' : _pausado ? 'Continuar o filme' : 'Pausar o filme', cor: verde, aoTocar: _filme),
+                            vao,
+                            _Placar(e),
+                            vao,
+                            _Topo(e),
+                            const Texto('Deite o celular para ver em tela cheia.', tamanho: 14),
+                          ]),
+                        ),
+                    ]),
+                  ),
+                ),
               ),
             ),
+          ),
         ]),
       ),
     );
