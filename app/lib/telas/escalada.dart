@@ -323,7 +323,7 @@ class _EscaladaTelaState extends State<EscaladaTela> with SingleTickerProviderSt
                   vao,
                   _Placar(e),
                   vao,
-                  _Paradas(e),
+                  _Topo(e),
                   const Texto('Deite o celular para ver em tela cheia.', tamanho: 14),
                 ]),
               ),
@@ -367,30 +367,22 @@ class _Placar extends StatelessWidget {
   ]);
 }
 
-/// Os acampamentos e o prêmio do topo, com quem já chegou.
-class _Paradas extends StatelessWidget {
-  const _Paradas(this.e);
+/// O prêmio do topo e, quando houver, quem venceu.
+class _Topo extends StatelessWidget {
+  const _Topo(this.e);
 
   final Escalada e;
 
   @override
-  Widget build(BuildContext context) => Column(children: [
-    for (final n in [...acampamentos, degrausTopo])
-      Builder(builder: (context) {
-        // O prêmio do topo é só de quem venceu.
-        final quem = n == degrausTopo ? vencedores(e.vencedor) : e.jogam.where((p) => e.degraus[p]! >= n).toList();
-        return Container(
-          margin: const EdgeInsets.only(bottom: 6),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(color: cinza, borderRadius: BorderRadius.circular(10)),
-          child: Row(children: [
-            SizedBox(width: 62, child: Text(n == degrausTopo ? 'Topo' : '$n', style: const TextStyle(fontSize: 18, color: amarelo))),
-            Expanded(child: Text(n == degrausTopo ? e.premio(n) : 'Acampamento ${acampamentos.indexOf(n) + 1}', style: const TextStyle(fontSize: 17, color: claro))),
-            ConstrainedBox(constraints: const BoxConstraints(maxWidth: 110), child: Text(juntar(quem), textAlign: TextAlign.right, style: const TextStyle(fontSize: 15, color: Color(0xFF9FE1CB)))),
-          ]),
-        );
-      }),
-  ]);
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+    decoration: BoxDecoration(color: cinza, borderRadius: BorderRadius.circular(10)),
+    child: Row(children: [
+      const SizedBox(width: 62, child: Text('Topo', style: TextStyle(fontSize: 18, color: amarelo))),
+      Expanded(child: Text(e.premio(degrausTopo), style: const TextStyle(fontSize: 17, color: claro))),
+      ConstrainedBox(constraints: const BoxConstraints(maxWidth: 110), child: Text(juntar(vencedores(e.vencedor)), textAlign: TextAlign.right, style: const TextStyle(fontSize: 15, color: Color(0xFF9FE1CB)))),
+    ]),
+  );
 }
 
 /// Bandeira do vencedor do mês, com a cor dele.

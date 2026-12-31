@@ -883,21 +883,22 @@ void main() {
       await fechar(t);
     });
 
-    testWidgets('celular: em pé mostra degraus e prêmios; deitado ocupa a tela', (t) async {
+    testWidgets('celular: em pé mostra degraus e o prêmio do topo; deitado ocupa a tela', (t) async {
       final (c, _, _) = await preparar();
       await montar(t, c);
       await foto(t, 'cel_inicio_escalada');
       await t.tap(find.text('Escalada'));
       await correr(t, 1);
       expect(find.text('Café na cama'), findsNothing); // mesmo se vier um dado antigo
-      expect(find.text('Acampamento 2'), findsOneWidget);
+      expect(find.textContaining('Acampamento'), findsNothing);
+      expect(find.text('Topo'), findsOneWidget);
       await foto(t, 'cel_escalada');
       await t.tap(find.text('Ver o filme do mês'));
       await correr(t, 1);
       expect(find.text('Pausar o filme'), findsOneWidget);
       t.view.physicalSize = const Size(1688, 780);
       await correr(t, 1);
-      expect(find.text('Acampamento 2'), findsNothing);
+      expect(find.text('Topo'), findsNothing);
       expect(t.getSize(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is PintorEscalada)).height, 390);
       await foto(t, 'cel_escalada_deitado');
       await fechar(t);
