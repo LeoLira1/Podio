@@ -7,13 +7,19 @@ const PIN = { leo: process.env.PIN_LEO, fran: process.env.PIN_FRAN, flavio: proc
 const SEG = Date.parse('2027-03-08T12:00:00-03:00');
 const DIA = 86400000;
 
-/** Leitura que cai por falha da rede ou do servidor é repetida, sempre avisando. */
+/**
+ * Leitura que cai por falha da rede ou do servidor é repetida, sempre avisando.
+ * A API sempre responde em JSON: uma resposta sem JSON veio da Cloudflare, que
+ * pode ainda não ter o endereço novo em todos os servidores. Uma recusa da
+ * própria API nunca é repetida.
+ */
 async function pedir(metodo, rota, opcoes) {
   for (let i = 0; ; i++) {
     const r = await umaVez(metodo, rota, opcoes);
-    if (r.status > 0 && r.status < 500 || rota === '/saude') return r;
-    console.log(`aviso: ${metodo} ${rota} respondeu ${r.status} (${r.erro ?? 'sem texto'})`);
-    if (metodo !== 'GET' || i === 2) return r;
+    if (r.status > 0 && r.status < 500 && !r.fora || rota === '/saude') return r;
+    console.log(`aviso: ${metodo} ${rota} respondeu ${r.status} (${r.erro ?? r.fora ?? 'sem texto'})`);
+    // 404 sem JSON não chegou à API: pode repetir até uma marcação.
+    if (metodo !== 'GET' && !(r.fora && r.status === 404) || i === 4) return r;
     await new Promise((f) => setTimeout(f, 2000));
   }
 }
@@ -25,7 +31,7 @@ async function umaVez(metodo, rota, { chave, corpo, agora = SEG, antigo = false 
     body: corpo && JSON.stringify(corpo),
   });
   const t = await r.text();
-  try { return { status: r.status, ...JSON.parse(t) }; } catch { return { status: r.status || 0 }; }
+  try { return { status: r.status, ...JSON.parse(t) }; } catch { return { status: r.status || 0, fora: t.replace(/<[^>]*>|\s+/g, ' ').trim().slice(0, 150) || 'vazio' }; }
 }
 
 // Um endereço novo da Cloudflare demora um pouco para responder.
@@ -42,7 +48,11 @@ for (const quem of ['leo', 'fran', 'tv']) {
   assert.equal(r.status, 200, `entrar como ${quem}`);
   chave[quem] = r.chave;
 }
-const tv = async (agora) => (await pedir('GET', '/estado', { chave: chave.tv, agora })).estado;
+const tv = async (agora) => {
+  const r = await pedir('GET', '/estado', { chave: chave.tv, agora });
+  assert.equal(r.status, 200, `a TV pediu o estado e recebeu ${r.status} (${r.erro ?? r.fora ?? 'sem texto'})`);
+  return r.estado;
+};
 const lugar = (e, id) => e.podio.find((p) => p.id === id);
 
 let r = await pedir('POST', '/dias', { chave: chave.leo, corpo: { tipo: 'treino' } });
