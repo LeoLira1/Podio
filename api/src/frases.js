@@ -1,9 +1,7 @@
 // A zoeira é só com treino, nunca com peso ou corpo.
 // Cada frase precisa caber em uma linha da manchete (há teste para isso).
-import { numeroDoDia, diaDaSemana, fimDeSemana, somar } from './datas.js';
-
-const ARTIGO = { leo: 'o', fran: 'a', sofa: 'o' };
-const NOME = { leo: 'Leo', fran: 'Fran', sofa: 'Sofá' };
+import { numeroDoDia, diaDaSemana, fimDeSemana, descanso, proximoUtil, somar } from './datas.js';
+import { ARTIGO, NOMES, juntar, listar } from './participantes.js';
 
 // {N} = nome, {o} = artigo, {v} = "1 vez" / "3 vezes"
 export const SOFA_PASSOU = [
@@ -61,37 +59,43 @@ export const PREGUICA = [
   'Alerta de preguiça: {N}!',
   'Sinceridade de {N}: preguiça!',
 ];
-/** Os dois com 3 ou mais faltas na semana: vale sobre qualquer outra manchete. */
-export const VELHINHOS = 'O sofá venceu os dois velhinhos!';
+// Frases de grupo servem para 2 ou 3 pessoas: {Ns} = "Leo e Fran" ou "Os três", {Nomes} =
+// sempre os nomes, {os dois}, {dois}, {Dois}, {Dupla} e {esta dupla} acompanham a quantidade.
+/** Todos com 3 ou mais faltas na semana: vale sobre qualquer outra manchete. */
+export const VELHINHOS = 'O sofá venceu {os dois} velhinhos!';
 export const FALTARAM = [
-  'Leo e Fran faltaram. Festa do sofá!',
-  'Os dois faltaram! O sofá adorou!',
-  'Faltou Leo, faltou Fran. E agora?',
-  'Dupla falta! O sofá agradece!',
-  'Leo e Fran, a academia chamou!',
-  'O sofá fez a festa com vocês dois!',
-  'Dois no sofá, zero na esteira!',
-  'Leo e Fran combinaram de faltar?',
+  '{Ns} faltaram. Festa do sofá!',
+  '{Ns} faltaram! O sofá adorou!',
+  '{Nomes}, a academia chamou!',
+  '{Ns} combinaram de faltar?',
+];
+/** Só quando faltou todo mundo. */
+export const FALTARAM_TODOS = [
+  ...FALTARAM,
+  '{Os dois} faltaram! O sofá adorou!',
+  '{Dupla falta}! O sofá agradece!',
+  'O sofá fez a festa com vocês {dois}!',
+  '{Dois} no sofá, zero na esteira!',
 ];
 export const SEM_FALTA = [
   'Ninguém faltou! O sofá está triste!',
   'Semana limpa! Sofá sem emprego!',
   'Zero faltas! Sofá em crise!',
   'O sofá está passando fome!',
-  'Leo e Fran não dão mole!',
+  '{Nomes} não dão mole!',
   'Sofá zerado. Que orgulho!',
   'Nenhuma falta por aqui!',
   'A academia agradece a presença!',
   'O sofá esperou e ninguém veio!',
-  'Dupla em dia com o treino!',
+  '{Dupla} em dia com o treino!',
   'Hoje tem treino. O sofá que lute!',
   'O sofá pediu revanche!',
   'Sem faltas! Continuem assim!',
   'O sofá está juntando poeira!',
-  'Leo e Fran no ritmo certo!',
+  '{Nomes} no ritmo certo!',
   'Sofá na lanterna, como deve ser!',
   'Treino em dia, sofá em apuros!',
-  'Ninguém para esta dupla!',
+  'Ninguém para {esta dupla}!',
   'O sofá ficou no banco de reservas!',
   'Todo mundo na linha! Bora!',
   'Placar limpo! Quem treina hoje?',
@@ -104,12 +108,12 @@ export const CAMPEAO = [
   'A semana é de {N}! Parabéns!',
   'Palmas para {o} {N}, 1º lugar!',
 ];
-/** Semana empatada: o título é dos dois. */
+/** Semana empatada: o título é de todos os que empataram. */
 export const CAMPEOES = [
-  'Leo e Fran venceram a semana juntos!',
-  'Empate! A coroa é de Leo e Fran!',
-  'Semana empatada: título para os dois!',
-  'Dois campeões! Segunda desempata?',
+  '{Ns} venceram juntos!',
+  'Empate! A coroa é {de Ns}!',
+  'Semana empatada: título para {os dois}!',
+  '{Dois} campeões! Segunda desempata?',
 ];
 export const SOFA_CAMPEAO = [
   'O sofá é o campeão da semana!',
@@ -145,44 +149,67 @@ export const INCENTIVO_DESCANSO = [
 const vezes = (n) => (n === 1 ? '1 vez' : `${n} vezes`);
 export const preencher = (frase, id, n = 0) => {
   const t = frase
-    .replaceAll('{N}', NOME[id]).replaceAll('{o}', ARTIGO[id])
+    .replaceAll('{N}', NOMES[id]).replaceAll('{o}', ARTIGO[id])
     .replaceAll('{v}', vezes(n));
   return t[0].toUpperCase() + t.slice(1);
 };
+/** Preenche uma frase de grupo. `todos`: o grupo é o jogo inteiro. */
+export function preencherGrupo(frase, ids, todos = true) {
+  const tres = ids.length > 2, nomes = juntar(ids);
+  const osN = tres ? 'os três' : 'os dois';
+  const curto = tres && todos ? 'Os três' : nomes;
+  return frase
+    .replaceAll('{Ns}', curto).replaceAll('{de Ns}', tres && todos ? 'dos três' : `de ${nomes}`).replaceAll('{Nomes}', nomes)
+    .replaceAll('{os dois}', osN).replaceAll('{Os dois}', `O${osN.slice(1)}`)
+    .replaceAll('{dois}', tres ? 'três' : 'dois').replaceAll('{Dois}', tres ? 'Três' : 'Dois')
+    .replaceAll('{Dupla falta}', tres ? 'Tripla falta' : 'Dupla falta')
+    .replaceAll('{Dupla}', tres ? 'Trio' : 'Dupla').replaceAll('{esta dupla}', tres ? 'este trio' : 'esta dupla');
+}
+/** No feriado valem só as frases que não falam em fim de semana. */
+const deFeriado = (lista) => lista.filter((f) => !/semana/i.test(f));
 const doDia = (lista, n) => lista[((n % lista.length) + lista.length) % lista.length];
 
 const DIAS = ['segunda', 'terça', 'quarta', 'quinta', 'sexta'];
-/** Texto de um desafio lançado em `dia`: de sexta a domingo, "amanhã" é a segunda. */
-export const desafioDe = (texto, dia) => (diaDaSemana(dia) >= 4 ? texto.replace(/amanhã/gi, 'na segunda') : texto);
+/** Texto de um desafio lançado em `dia`: antes de um descanso, "amanhã" é o próximo dia que vale. */
+export const desafioDe = (texto, dia) => {
+  const p = proximoUtil(dia);
+  return p === somar(dia, 1) && !descanso(dia) ? texto : texto.replace(/amanhã/gi, `na ${DIAS[diaDaSemana(p)]}`);
+};
 /** Texto de um desafio já lançado, visto em `hoje`. */
 export function textoDesafio(d, hoje) {
   if (d.situacao !== 'ativo' || d.prazo < hoje) return desafioDe(d.desafio, d.criado_dia);
   if (d.prazo === hoje) return d.desafio.replace(/amanhã/gi, 'hoje');
-  if (d.prazo === somar(hoje, 1) && diaDaSemana(d.criado_dia) < 4) return d.desafio;
+  if (d.prazo === somar(hoje, 1) && desafioDe(d.desafio, d.criado_dia) === d.desafio) return d.desafio;
   return d.desafio.replace(/amanhã/gi, `na ${DIAS[diaDaSemana(d.prazo)]}`);
 }
 
 export function escolherManchete({ hoje, podio, preguicosos }) {
   const n = numeroDoDia(hoje);
   const pessoas = podio.filter((p) => p.id !== 'sofa');
+  const ids = pessoas.map((p) => p.id);
   const comFalta = pessoas.filter((p) => p.faltas > 0).sort((a, b) => b.faltas - a.faltas);
   const falta = comFalta.length > 0;
+  // Quem mais faltou; pode ser mais de um.
+  const piores = comFalta.filter((p) => p.faltas === comFalta[0].faltas);
+  const emOrdem = (l) => ids.filter((id) => l.some((p) => p.id === id));
   let texto;
-  if (pessoas.every((p) => p.faltas >= 3)) {
-    texto = VELHINHOS;
+  if (pessoas.length > 1 && pessoas.every((p) => p.faltas >= 3)) {
+    texto = preencherGrupo(VELHINHOS, ids);
   } else if (diaDaSemana(hoje) === 6) {
     const semana = Math.floor(n / 7);
     const [c] = podio;
+    const primeiros = podio.filter((p) => p.colocacao === 1);
     if (c.pontos === 0) texto = doDia(SEM_CAMPEAO, semana);
     else if (c.id === 'sofa') texto = doDia(SOFA_CAMPEAO, semana);
-    else if (podio[1].colocacao === 1) texto = doDia(CAMPEOES, semana);
+    else if (primeiros.length > 1) texto = preencherGrupo(doDia(CAMPEOES, semana), primeiros.map((p) => p.id), primeiros.length === ids.length);
     else texto = preencher(doDia(CAMPEAO, semana), c.id);
   } else if (preguicosos.length) {
     texto = preencher(doDia(PREGUICA, n), doDia(preguicosos, n));
   } else if (!falta) {
-    texto = doDia(fimDeSemana(hoje) ? DESCANSO : SEM_FALTA, n);
-  } else if (comFalta.length === 2 && comFalta[0].faltas === comFalta[1].faltas) {
-    texto = doDia(FALTARAM, n);
+    texto = preencherGrupo(doDia(fimDeSemana(hoje) ? DESCANSO : descanso(hoje) ? deFeriado(DESCANSO) : SEM_FALTA, n), ids);
+  } else if (piores.length > 1) {
+    const todos = piores.length === ids.length;
+    texto = preencherGrupo(doDia(todos ? FALTARAM_TODOS : FALTARAM, n), emOrdem(piores), todos);
   } else {
     const p = comFalta[0];
     const sofa = podio.find((x) => x.id === 'sofa');
@@ -191,14 +218,47 @@ export function escolherManchete({ hoje, podio, preguicosos }) {
   return { texto, falta };
 }
 
-export function textoBotao({ hoje, desafiaveis, ativos }) {
-  if (ativos.length) {
-    return ativos.map((d) => `${NOME[d.desafiado]}: ${textoDesafio(d, hoje)} ou ${d.prenda}`).join('\n');
+const comArtigo = (ids) => listar(ids.map((id) => `${ARTIGO[id]} ${NOMES[id]}`));
+
+/**
+ * O texto da caixa amarela, tirado dos pontos que estão no pódio. Cada opção é
+ * uma conta entre um grupo empatado e o que vem logo acima ou abaixo; o dia
+ * escolhe qual aparece.
+ */
+export function provocacoes(podio) {
+  const grupos = [];
+  for (const p of podio) {
+    if (grupos.at(-1)?.pontos === p.pontos) grupos.at(-1).ids.push(p.id);
+    else grupos.push({ pontos: p.pontos, ids: [p.id] });
   }
-  if (desafiaveis.length === 2) return 'Leo e Fran, hora do desafio!';
+  if (grupos.length === 1) return ['Tudo empatado. Quem treina primeiro?'];
+  const r = [];
+  grupos.forEach((g, i) => {
+    const gente = g.ids.filter((id) => id !== 'sofa');
+    if (!gente.length) return;
+    const acima = grupos[i - 1], abaixo = grupos[i + 1];
+    if (acima) {
+      const n = acima.pontos - g.pontos;
+      r.push(`${juntar(gente)}, ${n === 1 ? 'falta 1 ponto' : `faltam ${n} pontos`} para alcançar ${comArtigo(acima.ids)}!`);
+    }
+    if (abaixo?.ids.includes('sofa')) {
+      const n = g.pontos - abaixo.pontos;
+      r.push(`${juntar(gente)}, o Sofá está a ${n === 1 ? '1 ponto' : `${n} pontos`} de ${gente.length > 1 ? 'vocês' : 'você'}!`);
+    }
+  });
+  return r;
+}
+
+export function textoBotao({ hoje, podio, desafiaveis, ativos, desafios }) {
+  if (!desafios) return doDia(provocacoes(podio), numeroDoDia(hoje));
+  if (ativos.length) {
+    return ativos.map((d) => `${NOMES[d.desafiado]}: ${textoDesafio(d, hoje)} ou ${d.prenda}`).join('\n');
+  }
+  if (desafiaveis.length > 1) return `${juntar(desafiaveis.map((d) => d.pessoa))}, hora do desafio!`;
   if (desafiaveis.length === 1) {
     const p = desafiaveis[0].pessoa;
-    return `${NOME[p === 'leo' ? 'fran' : 'leo']}, desafie ${ARTIGO[p]} ${NOME[p]} a levantar`;
+    const outros = podio.map((x) => x.id).filter((id) => id !== 'sofa' && id !== p);
+    return outros.length === 1 ? `${NOMES[outros[0]]}, desafie ${ARTIGO[p]} ${NOMES[p]} a levantar` : `Quem desafia ${ARTIGO[p]} ${NOMES[p]} a levantar?`;
   }
-  return doDia(fimDeSemana(hoje) ? INCENTIVO_DESCANSO : INCENTIVO, numeroDoDia(hoje));
+  return doDia(fimDeSemana(hoje) ? INCENTIVO_DESCANSO : descanso(hoje) ? deFeriado(INCENTIVO_DESCANSO).slice(-1) : INCENTIVO, numeroDoDia(hoje));
 }

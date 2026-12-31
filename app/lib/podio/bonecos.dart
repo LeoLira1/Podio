@@ -2,28 +2,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../participantes.dart';
 import 'montanha.dart';
 import 'pintor.dart' show PintorPodio;
 
-// Leo, Fran, o Sofá e os objetos da Escalada (docs/escalada.html). Cada um é
+// As pessoas, o Sofá e os objetos da Escalada (docs/escalada.html). Cada um é
 // desenhado com os pés em (0, 0).
-
-class _Cores {
-  const _Cores(this.roupa, this.escura, this.cabelo, this.calca, this.mochila, this.pele);
-
-  final Color roupa, escura, cabelo, calca, mochila, pele;
-}
-
-const _pes = {
-  'leo': _Cores(Color(0xFF3D9BEF), Color(0xFF1C5FA8), Color(0xFF2B2B33), Color(0xFF1B3A63), Color(0xFFF5A623), Color(0xFFFFD0B5)),
-  'fran': _Cores(Color(0xFFF0525A), Color(0xFFB22E3C), Color(0xFF6B1A22), Color(0xFF5A1D33), Color(0xFF8E6BE0), Color(0xFFFFD0B5)),
-};
-
-/// Cores de docs/leo_velhinho.svg.txt e docs/fran_velhinha.svg.txt.
-const _velhos = {
-  'leo': _Cores(Color(0xFF5DCAA5), Color(0xFF0F6E56), Color(0xFFEFEFEF), Color(0xFF1B3A63), Color(0xFFF5A623), Color(0xFFE8B48E)),
-  'fran': _Cores(Color(0xFFAFA9EC), Color(0xFF7F77DD), Color(0xFFEFEFEF), Color(0xFF5A1D33), Color(0xFF8E6BE0), Color(0xFFE8B48E)),
-};
 
 const _preto = Color(0xFF2B2B33), _boca = Color(0xFF8E2433), _bota = Color(0xFF3B2A22), _branco = Color(0xFFFFFFFF);
 
@@ -31,7 +15,7 @@ Rect _roda(double x, double y, double r) => Rect.fromCircle(center: Offset(x, y)
 
 /// [modo]: vazio (parado), 'anda', 'festa', 'palma' ou 'dorme'.
 void desenharGente(Canvas g, String k, String modo, double fase, double tp, double dir, {bool velho = false}) {
-  final q = (velho ? _velhos : _pes)[k]!, fran = k == 'fran';
+  final quem = participante(k), q = velho ? quem.velho : quem.novo, fran = quem.cabeloLongo;
   final an = modo == 'anda', fe = modo == 'festa' || modo == 'palma', dorme = modo == 'dorme';
   final sin = math.sin;
   final pulo = modo == 'festa' ? sin(tp * 7).abs() * 9 : an ? sin(fase).abs() * 3 : 0.0;
@@ -81,6 +65,10 @@ void desenharGente(Canvas g, String k, String modo, double fase, double tp, doub
   perna(1);
   caixa(g, -8.5, -37 + res, 17, 22, 7, q.roupa);
   caixa(g, -8.5, -20 + res, 17, 4, 2, q.escura);
+  if (quem.corrente case final cor?) {
+    contorno(g, Path()..moveTo(-3, -37 + res)..quadraticBezierTo(1, -27 + res, 6.5, -37 + res), cor, 1.2);
+    bola(g, 1.6, -30.6 + res, 1.5, cor);
+  }
   g.save();
   g.translate(1.5, -47 + res + (dorme ? 3 : 0));
   if (dorme) g.rotate(.22 + sin(tp * 2) * .04);
@@ -106,8 +94,8 @@ void desenharGente(Canvas g, String k, String modo, double fase, double tp, doub
     cheio(g, cabelo, q.cabelo);
     if (!velho) caixa(g, -13, -2, 6, 16, 3, q.cabelo);
   }
-  caixa(g, -11.5, -6.5, 23, 3.6, 1.8, q.mochila);
-  final pisca = (tp + (fran ? 1.3 : 0)) % 3.1 < .13;
+  if (!quem.chapeu) caixa(g, -11.5, -6.5, 23, 3.6, 1.8, q.mochila);
+  final pisca = (tp + pessoas.indexOf(k) * 1.3) % 3.1 < .13;
   if (dorme || pisca || modo == 'festa') {
     for (final x in const [0.0, 6.6]) {
       risco(g, modo == 'festa' ? [(x - 1.8, 1), (x, -1), (x + 1.8, 1)] : [(x - 1.8, 0), (x, 1), (x + 1.8, 0)], _preto, 1.5);
@@ -121,18 +109,37 @@ void desenharGente(Canvas g, String k, String modo, double fase, double tp, doub
   for (final x in const [-3.0, 9.0]) {
     bola(g, x, 3.6, 2, const Color.fromRGBO(240, 82, 90, .35));
   }
+  if (quem.barba case final cor?) {
+    final barba = Path()..moveTo(11.2, .5);
+    barba.arcTo(_roda(0, 0, 11.4), 0.05, math.pi - .1, false);
+    barba
+      ..quadraticBezierTo(-9, 4, -4, 3.4)
+      ..quadraticBezierTo(3.4, 1.2, 8.5, 3)
+      ..quadraticBezierTo(10.5, 2.6, 11.2, .5)
+      ..close();
+    cheio(g, barba, velho ? const Color(0xFFF2F2F2) : cor);
+  }
+  // Na barba escura a boca aparece clara, como no avatar.
+  final boca = quem.barba != null && !velho ? _branco : _boca;
   if (fe) {
-    cheio(g, Path()..arcTo(_roda(3.4, 3.6, 3.6), 0, math.pi, true)..close(), _boca);
+    cheio(g, Path()..arcTo(_roda(3.4, 3.6, 3.6), 0, math.pi, true)..close(), boca);
   } else if (dorme) {
-    bola(g, 3.4, 5.4, 1.6, _boca);
+    bola(g, 3.4, 5.4, 1.6, boca);
   } else {
-    contorno(g, Path()..arcTo(_roda(3.4, 2.8, 3), .25, math.pi - .5, true), _boca, 1.4);
+    contorno(g, Path()..arcTo(_roda(3.4, 2.8, 3), .25, math.pi - .5, true), boca, 1.4);
   }
   if (velho) {
-    final armacao = fran ? const Color(0xFF534AB7) : const Color(0xFF2C2C2C);
-    contorno(g, Path()..addOval(_roda(-.2, 0, 3))..addOval(_roda(6.8, 0, 3))..moveTo(-3.2, 0)..lineTo(-10, -1), armacao, 1);
+    if (quem.oculos case final armacao?) contorno(g, Path()..addOval(_roda(-.2, 0, 3))..addOval(_roda(6.8, 0, 3))..moveTo(-3.2, 0)..lineTo(-10, -1), armacao, 1);
     // Bigode.
-    if (!fran) cheio(g, Path()..moveTo(3.4, 2.6)..quadraticBezierTo(-1, 2, -2.6, 5.4)..quadraticBezierTo(1, 6.2, 3.4, 4.4)..quadraticBezierTo(6, 6.2, 9.4, 5.4)..quadraticBezierTo(8, 2, 3.4, 2.6)..close(), _branco);
+    if (!fran && quem.barba == null) cheio(g, Path()..moveTo(3.4, 2.6)..quadraticBezierTo(-1, 2, -2.6, 5.4)..quadraticBezierTo(1, 6.2, 3.4, 4.4)..quadraticBezierTo(6, 6.2, 9.4, 5.4)..quadraticBezierTo(8, 2, 3.4, 2.6)..close(), _branco);
+  }
+  if (quem.chapeu) {
+    const palha = Color(0xFFC08A4E);
+    cheio(g, Path()..moveTo(-8, -6)..quadraticBezierTo(-8, -20, -3.5, -20)..quadraticBezierTo(-1, -20, 1, -18)..quadraticBezierTo(3, -20, 5.5, -20)..quadraticBezierTo(10, -20, 10, -6)..close(), palha);
+    risco(g, const [(1, -18), (1, -14)], const Color(0xFF8F6231), 1);
+    caixa(g, -8.2, -10, 18.4, 4, 1, const Color(0xFF4A2C14));
+    caixa(g, 1.6, -9.6, 3.4, 2.8, .8, const Color(0xFFEFC14A));
+    cheio(g, Path()..moveTo(-16.5, -9.5)..quadraticBezierTo(-14, -5, -7, -6)..quadraticBezierTo(1, -7, 9, -6)..quadraticBezierTo(16, -5, 18.5, -9.5)..quadraticBezierTo(19, -3.2, 10, -2.6)..quadraticBezierTo(1, -4.6, -8, -2.6)..quadraticBezierTo(-17, -3.2, -16.5, -9.5)..close(), const Color(0xFFA87440));
   }
   g.restore();
   final mao = braco(1, q.roupa);

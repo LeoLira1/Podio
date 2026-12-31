@@ -3,13 +3,29 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
+import '../modelo.dart' show vencedores;
+import '../participantes.dart';
 import 'bonecos.dart';
 import 'cenas.dart';
 import 'montanha.dart';
 
-const corDaBandeira = {'leo': Color(0xFF3D9BEF), 'fran': Color(0xFFF0525A), 'sofa': Color(0xFF9A92EE)};
+final corDaBandeira = {for (final p in participantes) p.id: p.bandeira, 'sofa': const Color(0xFF9A92EE)};
 const _amarelo = Color(0xFFFFD166), _estrela = Color(0xFFFFC23D), _branco = Color(0xFFFFFFFF), _painel = Color.fromRGBO(20, 18, 66, .82);
-const _desvio = {'leo': -13.0, 'fran': 15.0, 'sofa': -58.0};
+
+/// Lugar de cada um no degrau, ao longo da trilha. Com duas pessoas é o desenho
+/// aprovado; com mais, os lugares são refeitos para ninguém esconder ninguém.
+Map<String, double> _desvios(List<String> todos) => _desvioDe[todos.join()] ??= () {
+  final n = todos.length - 1;
+  if (n < 3) return {for (final (i, k) in todos.indexed) k: k == 'sofa' ? -58.0 : const [-13.0, 15.0][i]};
+  return {for (final (i, k) in todos.indexed) k: k == 'sofa' ? 32.0 - 28 * (n - 1) - 45 : 32.0 - 28 * (n - 1 - i)};
+}();
+final _desvioDe = <String, Map<String, double>>{};
+
+/// Distância de alguém na trilha. No topo ela acaba, então todos recuam juntos.
+double _lugar(num n, String k, List<String> todos) {
+  final d = _desvios(todos), s = arco(n), ultimo = d.values.reduce(math.max);
+  return s + d[k]! - math.max(0, s + ultimo - comprimento);
+}
 const _manchetes = {CorManchete.verde: Color(0xFF0F8A72), CorManchete.vermelha: Color(0xFFB83232), CorManchete.laranja: Color(0xFFA8620F), CorManchete.rosa: Color(0xFFA23563)};
 const _confetes = [_amarelo, Color(0xFFFF7FA5), Color(0xFF5DE0B5), Color(0xFF7CC4FF), _branco];
 
@@ -84,6 +100,12 @@ class MotorEscalada extends ChangeNotifier {
     _i = 0;
     _bt = 0;
     if (estrelas != null) this.estrelas = {...estrelas};
+    // Alguém pode ter entrado no jogo com a tela aberta.
+    for (final k in cena.todos) {
+      _fase[k] ??= 0;
+      _pulo[k] ??= 0;
+      _painelN[k] ??= 0;
+    }
     _comecou();
   }
 
@@ -96,11 +118,12 @@ class MotorEscalada extends ChangeNotifier {
     _pt.clear();
     _noite = noite;
     _bandeira = null;
+    final todos = cena.todos;
     _fase = {for (final k in todos) k: 0};
     _pulo = {for (final k in todos) k: 0};
     _painelN = {for (final k in todos) k: (onde[k] ?? 0).toInt()};
-    estrelas = {'leo': comEstrelas['leo'] ?? 0, 'fran': comEstrelas['fran'] ?? 0};
-    final alto = math.max(_painelN['leo']!, _painelN['fran']!);
+    estrelas = {...comEstrelas};
+    final alto = [for (final k in todos) if (k != 'sofa') _painelN[k]!].fold(0, math.max);
     _acesas = {for (final n in acampamentos) n: alto >= n ? 1 : 0};
   }
 
@@ -108,7 +131,7 @@ class MotorEscalada extends ChangeNotifier {
     final j = b.quando[k] ?? (0.0, 1.0);
     final x = b.dura.isFinite ? lim((_bt / b.dura - j.$1) / (j.$2 - j.$1), 0, 1) : 1.0;
     final n = mix(b.de[k]!.toDouble(), b.para[k]!.toDouble(), suave(x));
-    final p = ponto(arco(n) + _desvio[k]!);
+    final p = ponto(_lugar(n, k, b.todos));
     return _Onde(n, b.para[k]! > b.de[k]! && x > 0 && x < 1, p.x, p.y, p.d);
   }
 
@@ -141,17 +164,15 @@ class MotorEscalada extends ChangeNotifier {
   void _comecou() {
     final b = cena;
     for (final p in b.estrelas) {
-      estrelas[p] = estrelas[p]! + 1;
+      estrelas[p] = (estrelas[p] ?? 0) + 1;
     }
-    final festa = b.calma ? const <String>[] : b.premio.isNotEmpty ? b.premio : b.vitoria != null ? _donos(b.vitoria!) : b.estrelas;
+    final festa = b.calma ? const <String>[] : b.premio.isNotEmpty ? b.premio : b.vitoria != null ? vencedores(b.vitoria) : b.estrelas;
     for (final k in festa) {
-      final p = ponto(arco(b.para[k]!) + _desvio[k]!);
+      final p = ponto(_lugar(b.para[k]!, k, b.todos));
       _solta(b.vitoria != null ? 70 : 30, (_) => _confete(p.x, p.y - 50));
     }
     if (b.vitoria != null) _bandeira = b.vitoria;
   }
-
-  static List<String> _donos(String v) => v == 'empate' ? const ['leo', 'fran'] : [v];
 
   void passo(double dt) {
     if (vazio) return;
@@ -179,7 +200,7 @@ class MotorEscalada extends ChangeNotifier {
     _noite += (b.ceu - _noite) * math.min(1, dt * 1.6);
 
     final a = <String, _Onde>{};
-    for (final k in todos) {
+    for (final k in b.todos) {
       final q = a[k] = _pos(b, k);
       if (q.anda) {
         final o = (_fase[k]! / math.pi).floor();
@@ -194,7 +215,7 @@ class MotorEscalada extends ChangeNotifier {
       _pulo[k] = math.max(0, _pulo[k]! - dt * 2.4);
     }
     for (final (n, _, _) in _barracas) {
-      if (math.max(a['leo']!.n, a['fran']!.n) >= n - .02) _acesas[n] = math.min(1, _acesas[n]! + dt * 2);
+      if (a.entries.any((x) => x.key != 'sofa' && x.value.n >= n - .02)) _acesas[n] = math.min(1, _acesas[n]! + dt * 2);
     }
 
     var f = b.foco, z = b.zoom;
@@ -206,10 +227,13 @@ class MotorEscalada extends ChangeNotifier {
     if (f == 'topo') {
       (x, y) = (480, 270);
     } else if (f == 'grupo') {
-      final (l, m) = (a['leo']!, a['fran']!);
-      x = (l.x + m.x) / 2;
-      y = (l.y + m.y) / 2;
-      z = math.min(z, math.min(larguraCena / ((l.x - m.x).abs() + 430), alturaCena / ((l.y - m.y).abs() + 250)));
+      final gente = [for (final k in b.todos) if (k != 'sofa') a[k]!];
+      double ponta(double Function(_Onde) de, double Function(double, double) f) => gente.map(de).reduce(f);
+      final (x1, x2) = (ponta((q) => q.x, math.min), ponta((q) => q.x, math.max));
+      final (y1, y2) = (ponta((q) => q.y, math.min), ponta((q) => q.y, math.max));
+      x = (x1 + x2) / 2;
+      y = (y1 + y2) / 2;
+      z = math.min(z, math.min(larguraCena / (x2 - x1 + 430), alturaCena / (y2 - y1 + 250)));
       y -= 92 / z;
     } else {
       x = a[f]!.x;
@@ -228,7 +252,7 @@ class MotorEscalada extends ChangeNotifier {
 
     if (b.fogos && _acaso() < dt * 3.4 && _bt < b.dura - .7) _fogo();
     if (b.vitoria != null && !b.fogos && !b.calma && _acaso() < dt * 14) {
-      final donos = _donos(b.vitoria!), k = a[donos[(tp * 4).floor() % donos.length]]!;
+      final donos = vencedores(b.vitoria), k = a[donos[(tp * 4).floor() % donos.length]]!;
       _solta(1, (_) => _confete(k.x + (_acaso() - .5) * 90, k.y - 90));
     }
     for (final (n, tx, ty) in _barracas) {
@@ -402,13 +426,17 @@ class PintorEscalada extends CustomPainter {
 
     final onde = <String, _Onde>{};
     // Quem venceu sem chegar ao topo ganha uma bandeira ao lado.
-    for (final k in m._bandeira == null ? const <String>[] : MotorEscalada._donos(m._bandeira!)) {
+    final donos = [for (final k in vencedores(m._bandeira)) if (b.para.containsKey(k)) k];
+    for (final k in donos) {
       if (b.para[k]! < degrausTopo) {
         final p = m._pos(b, k);
-        _bandeiraEm(c, p.x + (k == 'leo' ? -20 : 20), p.y, k, tp);
+        // Com três na montanha, a bandeira fica atrás do dono, no meio das costas.
+        _bandeiraEm(c, p.x + (b.todos.length > 3 ? -6 : k == b.todos.first ? -20 : 20), p.y, k, tp);
       }
     }
-    for (final k in b.faltou.length == 1 && b.faltou.first == 'leo' ? const ['sofa', 'fran', 'leo'] : const ['sofa', 'leo', 'fran']) {
+    // Quem faltou fica na frente, para o cochilo aparecer.
+    final sozinho = b.faltou.length == 1 ? b.faltou.first : null;
+    for (final k in ['sofa', for (final p in b.todos) if (p != 'sofa' && p != sozinho) p, ?sozinho]) {
       final p = onde[k] = m._pos(b, k);
       c.save();
       c.translate(p.x, p.y - 2);
@@ -457,7 +485,7 @@ class PintorEscalada extends CustomPainter {
     }
   }
 
-  /// Bandeira com a cor de quem venceu; no empate, metade de cada um.
+  /// Bandeira com a cor de quem venceu; no empate, uma faixa para cada um.
   void _bandeiraEm(Canvas c, double x, double y, String? dono, double tp) {
     risco(c, [(x, y), (x, y - 54)], const Color(0xFFEDE7FF), 3);
     bola(c, x, y - 55, 3, _amarelo);
@@ -466,11 +494,10 @@ class PintorEscalada extends CustomPainter {
       for (var i = de; i <= ate; i++) (x + 1 + i * 4.4, y + alto + onda(i)),
       for (var i = ate; i >= de; i--) (x + 1 + i * 4.4, y + baixo + onda(i)),
     ])..close(), cor);
-    if (dono == 'empate') {
-      pano(0, 8, -53, -42.5, corDaBandeira['leo']!);
-      pano(0, 8, -42.5, -32, corDaBandeira['fran']!);
-    } else {
-      pano(0, 8, -53, -32, corDaBandeira[dono] ?? _amarelo);
+    final donos = vencedores(dono), faixa = 21 / math.max(1, donos.length);
+    if (donos.isEmpty) pano(0, 8, -53, -32, _amarelo);
+    for (final (i, k) in donos.indexed) {
+      pano(0, 8, -53 + faixa * i, -53 + faixa * (i + 1), corDaBandeira[k] ?? _amarelo);
     }
   }
 
@@ -505,14 +532,16 @@ class PintorEscalada extends CustomPainter {
     caixa(c, -464, -29, 928, 58, 16, _manchetes[b.cor]!);
     letras(c, b.manchete, 0, 12, 35, _branco, max: 900);
     c.restore();
-    for (final (i, k) in todos.indexed) {
+    // Com quatro, o placar encolhe para não cobrir quem está no topo.
+    final e = b.todos.length > 3 ? .81 : 1.0;
+    for (final (i, k) in b.todos.indexed) {
       c.save();
-      c.translate(16 + i * 126 + 58, 107);
-      c.scale(1 + math.sin(m._pulo[k]! * math.pi) * .13);
+      c.translate(16 + (i * 126 + 58) * e, 82 + 25 * e);
+      c.scale(e * (1 + math.sin(m._pulo[k]! * math.pi) * .13));
       caixa(c, -58, -25, 116, 50, 25, _painel);
       c.save();
       c.clipPath(Path()..addOval(Rect.fromCircle(center: const Offset(-32, 0), radius: 21)));
-      bola(c, -32, 0, 21, const {'leo': Color(0xFF1E6FC0), 'fran': Color(0xFFFFB3BE), 'sofa': Color(0xFF4A41A8)}[k]!);
+      bola(c, -32, 0, 21, k == 'sofa' ? const Color(0xFF4A41A8) : participante(k).placar);
       c.translate(-34, k == 'sofa' ? 17 : 48);
       if (k == 'sofa') {
         c.scale(.72);

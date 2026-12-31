@@ -38,7 +38,7 @@ class DemoTela extends StatelessWidget {
       vao,
       Botao.texto('Fran com 3 faltas', aoTocar: () => comecar(CasoDemo.fran)),
       vao,
-      Botao.texto('Os dois com 3 faltas', aoTocar: () => comecar(CasoDemo.dois)),
+      Botao.texto('Todos com 3 faltas', aoTocar: () => comecar(CasoDemo.dois)),
       vao,
       Botao.texto('Semana empatada', aoTocar: () => comecar(CasoDemo.empate)),
       vao,
@@ -48,7 +48,7 @@ class DemoTela extends StatelessWidget {
       const Texto('Escalada', tamanho: 20, cor: claro),
       for (final (nome, caso) in const [
         ('Montanha do mês', 'exemplo'), ('Virada', 'virada'), ('Vitória da Fran', 'fran'), ('Vitória do Leo', 'leo'),
-        ('Vitória dos dois', 'dois'), ('Vitória do Sofá', 'sofa'),
+        ('Vitória do Flávio', 'flavio'), ('Vitória dos três', 'tres'), ('Vitória do Sofá', 'sofa'),
       ])
         Padding(padding: const EdgeInsets.only(bottom: 10), child: Botao.texto(nome, aoTocar: () => escalada(caso))),
     ]);

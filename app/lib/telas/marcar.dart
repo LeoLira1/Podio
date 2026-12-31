@@ -15,6 +15,9 @@ import 'titulos.dart';
 
 const rotulos = {'treino': 'Treinei', 'doente': 'Doente', 'viagem': 'Viagem', 'preguica': 'Preguiça', null: 'Sem marcação'};
 
+/// Fim de semana ou feriado. Vale também sem internet, com os dados salvos.
+bool ehDescanso(Controle c, String data) => c.estado?.descanso(data) ?? DateTime.parse(data).weekday > 5;
+
 /// Marca o dia de hoje e leva para a confirmação.
 Future<void> marcarHoje(BuildContext context, String pessoa, String tipo) async {
   final c = Escopo.ler(context);
@@ -55,8 +58,8 @@ class _BotoesMarcarState extends State<BotoesMarcar> {
   Widget build(BuildContext context) {
     final c = Escopo.de(context);
     final tv = c.tv;
-    // No fim de semana ninguém deve treino, então não há preguiça para confessar.
-    final descanso = fimDeSemana(c.demo ? c.estado!.hoje : c.hoje);
+    // No descanso ninguém deve treino, então não há preguiça para confessar.
+    final descanso = ehDescanso(c, c.demo ? c.estado!.hoje : c.hoje);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Botao(
         autofoco: tv, cor: verde, altura: tv ? 110 : 150, aoTocar: () => _marcar('treino'),
@@ -100,7 +103,7 @@ class Rodape extends StatelessWidget {
   ]);
 }
 
-/// TV: depois de escolher Leo ou Fran.
+/// TV: depois de escolher quem é.
 class PessoaTela extends StatelessWidget {
   const PessoaTela(this.pessoa, {super.key});
 
@@ -111,7 +114,8 @@ class PessoaTela extends StatelessWidget {
       Tela(titulo: 'Oi, ${nomes[pessoa]}!', rodape: const Rodape(), filhos: [BotoesMarcar(pessoa)]);
 }
 
-/// Confirmação com "Desfazer" por 5 segundos; depois abre o pódio.
+/// Confirmação com "Desfazer" por 5 segundos; depois abre o pódio ou, no
+/// celular, a Escalada com a subida do treino.
 class ConfirmaTela extends StatefulWidget {
   const ConfirmaTela({super.key, required this.pessoa, required this.tipo, required this.data, required this.guardado});
 
@@ -145,15 +149,17 @@ class _ConfirmaTelaState extends State<ConfirmaTela> {
     super.dispose();
   }
 
-  void _podio() {
+  Future<void> _podio() async {
     if (_saindo) return;
-    _saindo = true;
+    setState(() => _saindo = true);
     _t.cancel();
-    if (Escopo.ler(context).tv) {
-      aoPodio(context);
-    } else {
-      Navigator.of(context).pushReplacement(MaterialPageRoute<void>(builder: (_) => const PodioCelular()));
-    }
+    final c = Escopo.ler(context), n = Navigator.of(context);
+    if (c.tv) return aoPodio(context);
+    final de = widget.tipo == 'treino' && !widget.guardado ? await c.subidaDaMarca(widget.pessoa, widget.data) : null;
+    if (!mounted) return;
+    // O pódio entra por baixo: é para ele que a Escalada volta.
+    unawaited(n.pushReplacement(MaterialPageRoute<void>(builder: (_) => const PodioCelular())));
+    if (de != null) unawaited(n.push(MaterialPageRoute<void>(builder: (_) => EscaladaTela(de: de, sozinha: true))));
   }
 
   Future<void> _desfazer() async {
@@ -169,28 +175,31 @@ class _ConfirmaTelaState extends State<ConfirmaTela> {
   }
 
   @override
-  Widget build(BuildContext context) => Tela(titulo: nomes[widget.pessoa]!, voltar: false, filhos: [
+  Widget build(BuildContext context) {
+    final descanso = ehDescanso(Escopo.de(context), widget.data);
+    return Tela(titulo: nomes[widget.pessoa]!, voltar: false, filhos: [
     Center(child: Avatar(widget.pessoa, faltas: faltasDoAvatar(context, widget.pessoa), lado: 130)),
     vao,
     Texto(
       switch (widget.tipo) {
-        'treino' => fimDeSemana(widget.data) ? 'Treino bônus! Você ganhou uma estrela' : 'Treino marcado! 💪',
+        'treino' => descanso ? 'Treino bônus! Você ganhou uma estrela' : 'Treino marcado! 💪',
         'doente' => 'Marcado como doente. Melhoras!',
         'preguica' => 'Preguiça confessada! O Sofá adorou.',
         _ => 'Marcado como viagem. Boa viagem!',
       },
       tamanho: 26, cor: claro,
     ),
-    if (widget.tipo == 'treino' && fimDeSemana(widget.data)) const Center(child: Icone('bonus', lado: 56, cor: amarelo)),
+    if (widget.tipo == 'treino' && descanso) const Center(child: Icone('bonus', lado: 56, cor: amarelo)),
     if (widget.tipo == 'preguica') const Texto('Depois da meia-noite vira falta. Ainda dá tempo de treinar!'),
     if (widget.guardado) const Texto('Sem internet: vai enviar quando a internet voltar.', cor: amarelo),
     vao,
     Row(children: [
       Expanded(child: Botao.texto('Desfazer ($_resta)', altura: 64, aoTocar: _desfazer)),
       vao,
-      Expanded(child: Botao.texto('Ver pódio', altura: 64, cor: amarelo, texto: const Color(0xFF412402), autofoco: true, aoTocar: _podio)),
+      Expanded(child: Botao.texto(widget.tipo == 'treino' && !Escopo.ler(context).tv ? 'Seguir' : 'Ver pódio', altura: 64, cor: amarelo, texto: const Color(0xFF412402), autofoco: true, aoTocar: _podio)),
     ]),
   ]);
+  }
 }
 
 class JaMarcadoTela extends StatelessWidget {
@@ -269,7 +278,7 @@ class _EscolherTela extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Tela(titulo: nomeDoDia(data, hoje), filhos: [
-    for (final (i, tipo) in <String?>[for (final t in tipos) if (t != 'preguica' || !fimDeSemana(data)) t, null].indexed)
+    for (final (i, tipo) in <String?>[for (final t in tipos) if (t != 'preguica' || !ehDescanso(Escopo.ler(context), data)) t, null].indexed)
       Padding(
         padding: const EdgeInsets.only(bottom: 10),
         child: Botao(

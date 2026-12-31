@@ -21,13 +21,14 @@ class TitulosTela extends StatelessWidget {
       child: Botao(altura: 52, autofoco: primeira, aoTocar: () {}, child: Row(children: filhos)),
     );
     final escaladas = e.escaladas;
+    String? quem(Object? v) => v == null ? null : juntar(vencedores(v));
     return Tela(titulo: 'Semanas vencidas', filhos: [
       Row(children: [
-        for (final id in ['leo', 'fran', 'sofa'])
+        for (final id in [...e.jogam, 'sofa'])
           Expanded(
             child: Column(children: [
-              Avatar(id, faltas: faltasDoAvatar(context, id), lado: 84),
-              Text('${e.contagemTitulos[id]}', style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w500, color: claro)),
+              Avatar(id, faltas: faltasDoAvatar(context, id), lado: e.jogam.length > 2 ? 72 : 84),
+              Text('${e.contagemTitulos[id] ?? 0}', style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w500, color: claro)),
               Text(nomes[id]!, style: const TextStyle(fontSize: 18, color: apagado)),
             ]),
           ),
@@ -40,17 +41,22 @@ class TitulosTela extends StatelessWidget {
           Expanded(child: Text(nomeDoMes(m['mes'] as String))),
           for (final id in vencedores(m['vencedor'])) Bandeira(id),
           vao,
-          Text(m['vencedor'] == 'empate' ? 'Leo e Fran' : nomes[m['vencedor']] ?? 'sem vencedor', style: const TextStyle(fontSize: 16)),
+          Flexible(flex: 2, child: Text(quem(m['vencedor']) ?? 'sem vencedor', textAlign: TextAlign.right, style: const TextStyle(fontSize: 16))),
         ]),
       const Texto('Semanas', tamanho: 20, cor: claro),
       if (e.semanas.isEmpty) const Texto('O primeiro campeão sai no fim da primeira semana.'),
       for (final (i, s) in e.semanas.indexed)
         linha(primeira: i == 0 && escaladas.isEmpty, [
-          Expanded(child: Text('${curto(s['semana'] as String)}: ${s['campeao'] == 'empate' ? 'Leo e Fran' : nomes[s['campeao']] ?? 'sem campeão'}')),
-          Text('Leo ${s['leo']} · Fran ${s['fran']} · Sofá ${s['sofa']}', style: const TextStyle(fontSize: 14, color: apagado)),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${curto(s['semana'] as String)}: ${quem(s['campeao']) ?? 'sem campeão'}'),
+              // Quem ainda não jogava naquela semana não aparece nela.
+              Text([for (final id in [...pessoas, 'sofa']) if (s[id] != null) '${nomes[id]} ${s[id]}'].join(' · '), style: const TextStyle(fontSize: 14, color: apagado)),
+            ]),
+          ),
         ]),
-      if (e.desafios.isNotEmpty) const Texto('Últimos desafios', tamanho: 20, cor: claro),
-      for (final (i, d) in e.desafios.indexed)
+      if (desafiosLigados && e.desafios.isNotEmpty) const Texto('Últimos desafios', tamanho: 20, cor: claro),
+      for (final (i, d) in (desafiosLigados ? e.desafios : const <Map<String, dynamic>>[]).indexed)
         linha(primeira: i == 0 && e.semanas.isEmpty && escaladas.isEmpty, [
           Expanded(child: Text('${nomes[d['desafiado']]}: ${d['desafio']}', style: const TextStyle(fontSize: 16))),
           vao,

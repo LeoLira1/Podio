@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../participantes.dart';
 import 'demo.dart';
 import 'pecas.dart';
 
@@ -20,7 +21,7 @@ class ConfigTela extends StatelessWidget {
 
     return Tela(titulo: 'Configurações', filhos: [
       if (e != null) ...[
-        const Texto('Como contar as faltas (vale para os três aparelhos)', alinhar: TextAlign.left),
+        const Texto('Como contar as faltas (vale para todos os aparelhos)', alinhar: TextAlign.left),
         Row(children: [
           Expanded(child: Botao.texto('Todo dia\n(seg a sex)', tamanho: 16, altura: 68, autofoco: true, marcado: e.modo == 'diario', aoTocar: () => regra('diario', e.meta))),
           vao,
@@ -29,16 +30,16 @@ class ConfigTela extends StatelessWidget {
         if (e.modo == 'meta')
           Contador(rotulo: 'Treinos por semana', valor: e.meta, min: 1, max: 5, aoMudar: (v) => regra('meta', v)),
         vao,
-        Botao.texto('Lista de desafios', aoTocar: () => abrir<void>(context, const ListaTela('desafio'))),
-        vao,
-        Botao.texto('Lista de prendas', aoTocar: () => abrir<void>(context, const ListaTela('prenda'))),
-        vao,
-        Botao.texto('Prêmios da Escalada', aoTocar: () => abrir<void>(context, const ListaTela('premio'))),
-        vao,
-        if (c.tv) ...[
-          Botao.texto('Abrir a Escalada sozinha: ${c.escaladaSozinha ? 'sim' : 'não'}', marcado: c.escaladaSozinha, aoTocar: () => c.escolherEscaladaSozinha(!c.escaladaSozinha)),
+        if (desafiosLigados) ...[
+          Botao.texto('Lista de desafios', aoTocar: () => abrir<void>(context, const ListaTela('desafio'))),
+          vao,
+          Botao.texto('Lista de prendas', aoTocar: () => abrir<void>(context, const ListaTela('prenda'))),
           vao,
         ],
+        Botao.texto('Prêmios da Escalada', aoTocar: () => abrir<void>(context, const ListaTela('premio'))),
+        vao,
+        Botao.texto('Abrir a Escalada sozinha: ${c.escaladaSozinha ? 'sim' : 'não'}', marcado: c.escaladaSozinha, aoTocar: () => c.escolherEscaladaSozinha(!c.escaladaSozinha)),
+        vao,
       ],
       Botao.texto(
         c.demo ? 'Sair da demonstração' : 'Modo demonstração',

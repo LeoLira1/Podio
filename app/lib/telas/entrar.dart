@@ -19,10 +19,15 @@ class CartaoPessoa extends StatelessWidget {
     autofoco: autofoco,
     aoTocar: aoTocar,
     altura: 200,
+    preenche: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
     child: Column(mainAxisSize: MainAxisSize.min, children: [
-      Avatar(id, faltas: faltas, lado: 112),
+      // Com três cartões no celular, o avatar encolhe para caber.
+      ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 112),
+        child: AspectRatio(aspectRatio: 1, child: LayoutBuilder(builder: (_, l) => Avatar(id, faltas: faltas, lado: l.maxWidth))),
+      ),
       vao,
-      Text(nomes[id]!, style: const TextStyle(fontSize: 28)),
+      FittedBox(child: Text(nomes[id]!, style: const TextStyle(fontSize: 28))),
     ]),
   );
 }
@@ -37,11 +42,8 @@ class EntrarTela extends StatelessWidget {
     final demo = Botao.texto('Ver demonstração', aoTocar: () => abrir<void>(context, const DemoTela()), tamanho: 16, altura: 48);
     if (c.tv) return PinTela('tv', rodape: demo);
     return Tela(titulo: 'Quem é você?', rodape: demo, filhos: [
-      Row(children: [
-        for (final id in ['leo', 'fran']) ...[
-          if (id == 'fran') vao,
-          Expanded(child: CartaoPessoa(id, aoTocar: () => abrir<void>(context, PinTela(id)))),
-        ],
+      LadoALado([
+        for (final id in pessoas) CartaoPessoa(id, aoTocar: () => abrir<void>(context, PinTela(id))),
       ]),
     ]);
   }

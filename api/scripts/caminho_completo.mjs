@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 
 const api = process.env.API_TESTE;
-const PIN = { leo: process.env.PIN_LEO, fran: process.env.PIN_FRAN, tv: process.env.PIN_TV };
+const PIN = { leo: process.env.PIN_LEO, fran: process.env.PIN_FRAN, flavio: process.env.PIN_FLAVIO, tv: process.env.PIN_TV };
 const SEG = Date.parse('2027-03-08T12:00:00-03:00');
 const DIA = 86400000;
 
@@ -18,10 +18,10 @@ async function pedir(metodo, rota, opcoes) {
   }
 }
 
-async function umaVez(metodo, rota, { chave, corpo, agora = SEG } = {}) {
+async function umaVez(metodo, rota, { chave, corpo, agora = SEG, antigo = false } = {}) {
   const r = await fetch(api + rota, {
     method: metodo,
-    headers: { 'content-type': 'application/json', 'x-agora': String(agora), ...(chave ? { authorization: `Bearer ${chave}` } : {}) },
+    headers: { 'content-type': 'application/json', 'x-agora': String(agora), ...(antigo ? {} : { 'x-podio-versao': '2' }), ...(chave ? { authorization: `Bearer ${chave}` } : {}) },
     body: corpo && JSON.stringify(corpo),
   });
   const t = await r.text();
@@ -68,21 +68,21 @@ assert.equal(e.manchete.falta, true);
 console.log('ok: virou o dia, a falta da Fran apareceu na TV e o Sofá subiu');
 
 r = await pedir('POST', '/desafios', { chave: chave.leo, corpo: { desafiado: 'fran', desafio: 'd1', prenda: 'p1' }, agora: SEG + DIA });
-assert.equal(r.status, 200);
-assert.match((await tv(SEG + DIA)).botao.texto, /^Fran: treinar amanhã ou lavar a louça$/);
+assert.equal(r.status, 409);
+assert.deepEqual((await tv(SEG + DIA)).desafios, []);
+console.log('ok: com os desafios escondidos, a API recusa um novo');
 await pedir('POST', '/dias', { chave: chave.fran, corpo: { tipo: 'treino' }, agora: SEG + DIA });
 await pedir('POST', '/dias', { chave: chave.tv, corpo: { pessoa: 'fran', tipo: 'treino' }, agora: SEG + 2 * DIA });
 e = await tv(SEG + 2 * DIA);
-assert.equal(e.desafios[0].situacao, 'cumprido');
-assert.equal(lugar(e, 'fran').pontos, 30);
-console.log('ok: desafio lançado no celular, cumprido pela TV e pontos devolvidos');
+assert.equal(lugar(e, 'fran').pontos, 20);
+console.log('ok: a Fran marcou pelo celular e pela TV');
 
 r = await pedir('GET', '/calendario?mes=2027-03', { chave: chave.tv, agora: SEG + 2 * DIA });
 assert.deepEqual(r.calendario?.faltas, e.mes);
 console.log('ok: o calendário tem as mesmas faltas do pódio');
 
 r = await pedir('GET', '/escalada?mes=2027-03', { chave: chave.tv, agora: SEG + 2 * DIA });
-assert.deepEqual(r.escalada?.degraus, { leo: 1, fran: 3, sofa: e.mes.leo + e.mes.fran });
+assert.deepEqual(r.escalada?.degraus, { leo: 1, fran: 2, sofa: e.mes.leo + e.mes.fran });
 console.log('ok: a Escalada tem os mesmos números');
 
 r = await pedir('POST', '/dias', { chave: chave.leo, corpo: { tipo: 'treino' }, agora: SEG + 5 * DIA });
@@ -93,7 +93,19 @@ console.log('ok: treino de sábado deu estrela, sem ponto');
 
 r = await pedir('GET', '/estado', { chave: chave.tv, agora: SEG + 7 * DIA });
 assert.equal(r.estado.titulos.semanas.length, 1);
+assert.equal(r.estado.podio.length, 3);
 console.log('ok: semana fechada com título guardado');
+
+r = await pedir('POST', '/entrar', { corpo: { quem: 'flavio', pin: PIN.flavio }, agora: SEG + 7 * DIA });
+assert.equal(r.status, 200);
+assert.deepEqual([r.estado.podio.length, r.estado.pessoas], [4, ['leo', 'fran', 'flavio']]);
+r = await pedir('POST', '/dias', { chave: r.chave, corpo: { tipo: 'treino' }, agora: SEG + 7 * DIA });
+assert.equal(lugar(r.estado, 'flavio').pontos, 10);
+console.log('ok: o Flávio entrou, o pódio ficou com 4 lugares e o treino dele contou');
+
+r = await pedir('GET', '/estado', { chave: chave.tv, agora: SEG + 7 * DIA, antigo: true });
+assert.deepEqual([r.estado.podio.length, lugar(r.estado, 'flavio')], [3, undefined]);
+console.log('ok: um app ainda não atualizado continua com o pódio de 3');
 for (let i = 0; i < 5; i++) r = await pedir('POST', '/entrar', { corpo: { quem: 'leo', pin: PIN.leo === '000000' ? '111111' : '000000' } });
 assert.equal(r.status, 429);
 console.log('ok: cinco PINs errados bloqueiam');

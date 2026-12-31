@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../controle.dart';
 import '../modelo.dart';
 import '../podio/desenhos.dart';
 import '../podio/pintor.dart';
@@ -16,23 +17,56 @@ import 'pecas.dart';
 import 'titulos.dart';
 
 /// Celular: "Oi, Leo!".
-class InicioTela extends StatelessWidget {
+class InicioTela extends StatefulWidget {
   const InicioTela({super.key});
+
+  @override
+  State<InicioTela> createState() => _InicioTelaState();
+}
+
+class _InicioTelaState extends State<InicioTela> {
+  late final Controle _c = Escopo.ler(context);
+
+  @override
+  void initState() {
+    super.initState();
+    _c.addListener(_novidade);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _novidade());
+  }
+
+  @override
+  void dispose() {
+    _c.removeListener(_novidade);
+    super.dispose();
+  }
+
+  /// Ao abrir o app, a Escalada mostra o que aconteceu desde a última vez e
+  /// volta para cá. Nunca por cima de outra tela.
+  void _novidade() {
+    final de = _c.novidade;
+    if (de == null || !mounted) return;
+    _c.novidade = null;
+    if (ModalRoute.of(context)?.isCurrent ?? false) abrir<void>(context, EscaladaTela(de: de, sozinha: true));
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = Escopo.de(context);
-    final eu = c.quem != null && c.quem != 'tv' ? c.quem! : 'leo';
+    final eu = c.quem != null && c.quem != 'tv' ? c.quem! : pessoas.first;
+    final faltas = c.estado?.jogam.contains(eu) ?? false ? c.estado!.lugar(eu).faltas : 0;
     final pendentes = c.fila.where((m) => m['pessoa'] == eu).length;
     Widget botao(String t, Widget tela) => Expanded(child: Botao.texto(t, tamanho: 17, aoTocar: () => abrir<void>(context, tela)));
     return Tela(titulo: 'Oi, ${nomes[eu]}!', filhos: [
-      Center(child: Avatar(eu, faltas: c.estado?.lugar(eu).faltas ?? 0, lado: 130)),
+      Center(child: Avatar(eu, faltas: faltas, lado: 130)),
       if (c.demo) const Texto('Demonstração: nada vai para o banco.', cor: amarelo),
       if (pendentes > 0) const Texto('Marcação guardada: vai enviar quando a internet voltar.', cor: amarelo),
       vao,
       BotoesMarcar(eu),
       vao,
-      Row(children: [botao('Ver pódio', const PodioCelular()), vao, Expanded(child: Botao.texto('Desafiar', tamanho: 17, aoTocar: () => abrirDesafio(context)))]),
+      Row(children: [
+        botao('Ver pódio', const PodioCelular()),
+        if (desafiosLigados) ...[vao, Expanded(child: Botao.texto('Desafiar', tamanho: 17, aoTocar: () => abrirDesafio(context)))],
+      ]),
       vao,
       Row(children: [botao('Títulos', const TitulosTela()), vao, botao('Configurações', const ConfigTela())]),
     ]);
@@ -55,7 +89,12 @@ class PodioCelular extends StatelessWidget {
               : SingleChildScrollView(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 560),
-                    child: Podio(controle: c, medidas: medidasCelular, aoTocar: () => abrirDesafio(context)),
+                    child: Podio(
+                      controle: c, medidas: medidasCelular, aoTocar: desafiosLigados ? () => abrirDesafio(context) : null,
+                      aoTocarDia: (data) {
+                        if (c.estado?.feriado(data) case final nome?) avisar(context, '${nomeDoDia(data, '')}: $nome');
+                      },
+                    ),
                   ),
                 ),
         ),
@@ -64,8 +103,7 @@ class PodioCelular extends StatelessWidget {
   }
 }
 
-/// TV: o pódio preenche a tela. OK abre o desafio; cima ou baixo, "Quem é
-/// você?"; direita, o calendário; esquerda, a Escalada.
+/// TV: o pódio preenche a tela. OK, cima ou baixo abrem "Quem é você?"; direita, o calendário; esquerda, a Escalada.
 class PodioTv extends StatefulWidget {
   const PodioTv({super.key});
 
@@ -112,10 +150,10 @@ class _PodioTvState extends State<PodioTv> {
         _subida();
       });
       setState(() => _foco = true);
-      if (ok) abrirDesafio(context);
+      if (ok && desafiosLigados) abrirDesafio(context);
       if (k == LogicalKeyboardKey.arrowRight) abrirCalendario(context);
       if (k == LogicalKeyboardKey.arrowLeft) abrirEscalada(context);
-      if (vertical) abrir<void>(context, const QuemTela());
+      if (vertical || ok && !desafiosLigados) abrir<void>(context, const QuemTela());
     }
     return KeyEventResult.handled;
   }
@@ -133,7 +171,7 @@ class _PodioTvState extends State<PodioTv> {
               ? const Texto('Buscando os dados...', tamanho: 24)
               : AspectRatio(
                   aspectRatio: 16 / 9,
-                  child: Podio(controle: c, medidas: medidasTv, foco: _foco, aoTocar: () => abrirDesafio(context), aoParar: _subida),
+                  child: Podio(controle: c, medidas: medidasTv, foco: _foco, aoTocar: desafiosLigados ? () => abrirDesafio(context) : null, aoParar: _subida),
                 ),
         ),
       ),
@@ -149,11 +187,9 @@ class QuemTela extends StatelessWidget {
   Widget build(BuildContext context) {
     final e = Escopo.de(context).estado;
     return Tela(titulo: 'Quem é você?', rodape: const Rodape(), filhos: [
-      Row(children: [
-        for (final id in ['leo', 'fran']) ...[
-          if (id == 'fran') vao,
-          Expanded(child: CartaoPessoa(id, autofoco: id == 'leo', faltas: e?.lugar(id).faltas ?? 0, aoTocar: () => abrir<void>(context, PessoaTela(id)))),
-        ],
+      LadoALado([
+        for (final id in e?.jogam ?? pessoas)
+          CartaoPessoa(id, autofoco: id == pessoas.first, faltas: e?.lugar(id).faltas ?? 0, aoTocar: () => abrir<void>(context, PessoaTela(id))),
       ]),
       vao,
       const BotaoCalendario(),

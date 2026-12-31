@@ -6,13 +6,14 @@ body{margin:0;background:#14161c;font-family:"Open Sans",Roboto,Arial,sans-serif
 .sem,.cal{position:absolute;left:20px;width:624px;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .sem{top:14px;height:24px;font-size:17px;text-align:center;color:#d1d1d1}
 .cal{top:42px;height:480px;grid-auto-rows:minmax(0,1fr)}
-.d{background:#1f222b;border-radius:8px;padding:5px;display:grid;grid-template-columns:24px minmax(0,1fr);grid-template-rows:repeat(2,minmax(0,1fr));gap:4px}
-.d b{grid-row:1/3;font-size:17px;font-weight:500;text-align:center;padding-top:2px}
+.d{background:#1f222b;border-radius:8px;padding:5px;display:grid;grid-template-columns:24px minmax(0,1fr);grid-auto-rows:minmax(0,1fr);gap:4px}
+.d b{grid-row:1/span 2;font-size:17px;font-weight:500;text-align:center;padding-top:2px}
 .d i,.leg i{display:flex;align-items:center;justify-content:center;border-radius:5px;background:#343844;color:#b3b3b3}
 .fds{background:#191b22}
 .f{background:#E24B4A!important;color:#fff!important}
 .l{background:#085041!important;color:#9FE1CB!important}
 .n{background:#712B13!important;color:#F5C4B3!important}
+.z{background:#1B3F73!important;color:#B5D4F4!important}
 .e{background:#633806!important;color:#FAC775!important}
 .foco{outline:4px solid #fff}
 svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -25,6 +26,14 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .pior{background:#791F1F;color:#FCEBEB}
 .leg{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;font-size:17px;color:#d1d1d1;margin-top:4px}
 .leg span{display:flex;align-items:center;gap:8px}.leg i{width:34px;height:30px;flex:none}.leg svg{width:20px;height:20px}
+.tres .d b{grid-row:1/span 3}
+.tres .d svg{width:19.52px;height:19.52px}.tres .d .f svg{width:24.4px;height:24.4px}
+.tres .lado{gap:8px}
+.tres .mes{margin-bottom:4px}
+.tres .k{height:86.67px;padding:5px 16px}
+.tres .k div{font-size:32px;line-height:32px}
+.tres .k p:last-child{font-size:16px;line-height:23px}
+.tres .leg{gap:4px 12px;margin-top:4px}
 </style></head><body>
 <svg style="position:absolute;width:0;height:0">
 <symbol id="treino" viewBox="0 0 24 24"><path d="M5 12l5 5l10 -10"/></symbol>
@@ -42,17 +51,23 @@ svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 <div class="cal" id="cal"></div>
 <div class="lado">
 <div class="mes"><svg><use href="#ant"/></svg>Janeiro 2027<svg><use href="#prox"/></svg></div>
-<div class="k pior"><p>Leo (em cima)</p><div>5 faltas</div><p>14 treinos e 2 estrelas</p></div>
-<div class="k"><p>Fran (embaixo)</p><div>2 faltas</div><p>18 treinos</p></div>
+<div id="cartoes" style="display:contents"></div>
 <div class="leg" id="leg"></div>
 </div></div>
 <script>
-// Dados de exemplo. vazios = quadros antes do dia 1. hoje = 28.
-const vazios=4,total=31,hoje=28,leo={7:'falta',8:'falta',13:'falta',20:'falta',27:'falta',15:'doente',9:'bonus',23:'bonus'},fran={12:'falta',21:'falta'};
+// Os mesmos dados nos dois calendários. vazios = quadros antes do dia 1. O dia 1 é feriado.
+// Com #2 no endereço, só Leo e Fran: o desenho de antes do primeiro login do Flávio.
+const vazios=4,hoje=28,dois=location.hash=='#2';
+const gente=[['Leo','l',{7:'falta',8:'falta',13:'falta',20:'falta',27:'falta',15:'doente',9:'bonus',23:'bonus'}],['Fran','n',{12:'falta',21:'falta'}],['Flávio','z',{6:'falta',14:'falta',22:'falta',18:'viagem',19:'viagem',16:'bonus'}]].slice(0,dois?2:3);
+const parado=(d)=>d==1||(d+vazios-1)%7>4;
 const cor={falta:'f',bonus:'e'},ic=(t,c)=>`<i class="${c||cor[t]||''}"><svg><use href="#${t}"/></svg></i>`;
-const dia=(q,d,c)=>{const t=q[d]||((d+vazios-1)%7>4?'folga':d>hoje?'futuro':'treino');return ic(t,t=='treino'?c:'')};
+const fez=(m,d)=>m[d]||(parado(d)?'folga':d>hoje?'futuro':'treino'),dia=(m,d,c)=>{const t=fez(m,d);return ic(t,t=='treino'?c:'')};
+if(!dois)document.querySelector('.tv').classList.add('tres');
 let h='<span></span>'.repeat(vazios);
-for(let d=1;d<=total;d++)h+=`<div class="d${(d+vazios-1)%7>4?' fds':''}${d==hoje?' foco':''}"><b>${d}</b>${dia(leo,d,'l')}${dia(fran,d,'n')}</div>`;
+for(let d=1;d<=31;d++)h+=`<div class="d${parado(d)?' fds':''}${d==hoje?' foco':''}"><b>${d}</b>${gente.map(([,c,m])=>dia(m,d,c)).join('')}</div>`;
 document.getElementById('cal').innerHTML=h;
-document.getElementById('leg').innerHTML=[['treino','Leo','l'],['treino','Fran','n'],['falta','Falta'],['bonus','Bônus'],['folga','Descanso'],['doente','Doente'],['viagem','Viagem'],['futuro','Aberto']].map(x=>`<span>${ic(x[0],x[2])}${x[1]}</span>`).join('');
+const conta=(m,t)=>Array.from({length:hoje},(_,i)=>fez(m,i+1)).filter((x)=>x==t).length;
+const pior=Math.max(...gente.map(([,,m])=>conta(m,'falta')));
+document.getElementById('cartoes').innerHTML=gente.map(([n,,m],i)=>{const f=conta(m,'falta'),e=conta(m,'bonus');return `<div class="k${f==pior?' pior':''}"><p>${n}${dois?[' (em cima)',' (embaixo)'][i]:''}</p><div>${f} faltas</div><p>${conta(m,'treino')} treinos${e?` e ${e} ${e>1?'estrelas':'estrela'}`:''}</p></div>`}).join('');
+document.getElementById('leg').innerHTML=[...gente.map(([n,c])=>['treino',n,c]),['falta','Falta'],['bonus','Bônus'],['folga','Descanso'],['doente','Doente'],['viagem','Viagem'],['futuro','Aberto']].map(x=>`<span>${ic(x[0],x[2])}${x[1]}</span>`).join('');
 </script></body></html>

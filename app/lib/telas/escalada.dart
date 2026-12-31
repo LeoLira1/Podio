@@ -40,10 +40,14 @@ class EscaladaTela extends StatefulWidget {
   /// Mostra a subida desta posição até a de agora.
   final Escalada? de;
 
-  /// Aberta pela TV depois de uma marcação: volta sozinha ao pódio.
+  /// Aberta pelo app, e não pela pessoa: mostra a novidade e volta sozinha.
   final bool sozinha;
 
+  /// Na TV, o mínimo na tela. No celular, volta logo que a sequência acaba.
   static const tempoSozinha = 12.0;
+
+  /// Sequência mais comprida no celular, em segundos.
+  static const tempoCelular = 14.0;
 
   @override
   State<EscaladaTela> createState() => _EscaladaTelaState();
@@ -58,6 +62,9 @@ class _EscaladaTelaState extends State<EscaladaTela> with SingleTickerProviderSt
   Duration _antes = Duration.zero;
   var _modo = _Modo.espera;
   bool _pausado = false, _dica = false, _deitado = false;
+
+  /// No celular, fecha sozinha quando a sequência terminar.
+  late bool _fecha = widget.sozinha && !_c.tv;
 
   /// Está passando a festa do mês que acabou.
   bool _mesPassado = false;
@@ -120,6 +127,7 @@ class _EscaladaTelaState extends State<EscaladaTela> with SingleTickerProviderSt
     final e = _c.escalada();
     if (e == null) return;
     _atual = e;
+    _c.viuMontanha(e);
     final vitoriaNova = _c.vitoriaNova;
     _c.viuSubida();
     if (vitoriaNova != null && vitoriaNova.mes != e.mes) {
@@ -137,16 +145,31 @@ class _EscaladaTelaState extends State<EscaladaTela> with SingleTickerProviderSt
     } else {
       _aoVivo(e);
     }
-    if (widget.sozinha) {
+    if (_fecha && _modo == _Modo.aoVivo) _fechar();
+    if (widget.sozinha && _c.tv) {
       final tempo = math.max(EscaladaTela.tempoSozinha, (_modo == _Modo.novidade ? _motor.duracao : 0) + 2);
-      _volta = Timer(Duration(milliseconds: (tempo * 1000).round()), () {
-        if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) Navigator.of(context).pop();
-      });
+      _voltar(tempo.toDouble());
     }
     _rodar(true);
   }
 
-  static Map<String, int> _estrelas(Escalada e) => {for (final p in ['leo', 'fran']) p: e.estrelas(p)};
+  void _voltar(double segundos) {
+    _volta?.cancel();
+    _volta = Timer(Duration(milliseconds: (segundos * 1000).round()), () {
+      if (mounted && (ModalRoute.of(context)?.isCurrent ?? false)) Navigator.of(context).pop();
+    });
+  }
+
+  /// Um instante parado no fim, para dar tempo de olhar.
+  void _fechar() => _voltar(1);
+
+  /// A pessoa mexeu na montanha ou no filme: quem manda agora é ela.
+  void _ficar() {
+    _fecha = false;
+    _volta?.cancel();
+  }
+
+  static Map<String, int> _estrelas(Escalada e) => {for (final p in e.jogam) p: e.estrelas(p)};
 
   void _aoVivo(Escalada e) {
     _modo = _Modo.aoVivo;
@@ -154,13 +177,15 @@ class _EscaladaTelaState extends State<EscaladaTela> with SingleTickerProviderSt
   }
 
   /// Mostra só o que mudou de [de] para [e].
-  void _mostrar(Escalada de, Escalada e, {bool inicio = false}) {
-    final novas = novidades(de, e);
+  void _mostrar(Escalada de, Escalada e, {bool inicio = false, double limite = EscaladaTela.tempoCelular}) {
+    var novas = novidades(de, e);
     if (e.vencedor != null && _c.vitoriaNova?.mes == e.mes) {
       _c.viuVitoria();
       novas.addAll(vitoria(e));
     }
+    if (_fecha) novas = resumir(novas, limite - 1.4);
     _atual = e;
+    _c.viuMontanha(e);
     if (de.mes != e.mes || novas.isEmpty && inicio) return _aoVivo(e);
     _modo = novas.isEmpty ? _Modo.aoVivo : _Modo.novidade;
     // As estrelas novas entram no painel durante a cena delas.
@@ -187,6 +212,23 @@ class _EscaladaTelaState extends State<EscaladaTela> with SingleTickerProviderSt
 
   /// Fim de uma novidade ou do filme: confere se chegou algo e fica ao vivo.
   void _acabou() {
+    if (_fecha) {
+      if (_volta != null) return;
+      final atual = _atual!, de = widget.de;
+      setState(() {
+        if (_mesPassado && de != null && de.mes == atual.mes && de.subiuAte(atual)) {
+          // Depois da festa do mês que acabou, o que já aconteceu no novo.
+          _mesPassado = false;
+          _mostrar(de, atual, inicio: true, limite: 4);
+        } else {
+          _modo = _Modo.aoVivo;
+          (_mesPassado ? _motor.posicao : _motor.continuar)([aoVivo(atual)], estrelas: _estrelas(atual));
+          _mesPassado = false;
+        }
+        if (_modo == _Modo.aoVivo) _fechar();
+      });
+      return;
+    }
     final novo = _c.escalada(), atual = _atual!;
     if (novo != null && !identical(novo, atual) && !_mesPassado) {
       setState(() => _mostrar(atual, novo));
@@ -204,8 +246,10 @@ class _EscaladaTelaState extends State<EscaladaTela> with SingleTickerProviderSt
   /// Começa o filme do mês; de novo, pausa ou continua.
   void _filme() {
     if (_atual == null) return;
+    _ficar();
     setState(() {
       _dica = false;
+      _mesPassado = false;
       if (_modo == _Modo.filme) {
         _rodar(_pausado);
       } else {
@@ -221,7 +265,7 @@ class _EscaladaTelaState extends State<EscaladaTela> with SingleTickerProviderSt
     final ok = {LogicalKeyboardKey.select, LogicalKeyboardKey.enter, LogicalKeyboardKey.numpadEnter, LogicalKeyboardKey.gameButtonA, LogicalKeyboardKey.mediaPlayPause}.contains(k);
     final seta = {LogicalKeyboardKey.arrowUp, LogicalKeyboardKey.arrowDown, LogicalKeyboardKey.arrowLeft, LogicalKeyboardKey.arrowRight}.contains(k);
     if (!ok && !seta) return KeyEventResult.ignored;
-    _volta?.cancel(); // alguém pegou o controle: quem manda é a pessoa
+    _ficar(); // alguém pegou o controle
     if (ok && e is KeyDownEvent) _filme();
     return KeyEventResult.handled;
   }
@@ -233,7 +277,7 @@ class _EscaladaTelaState extends State<EscaladaTela> with SingleTickerProviderSt
     child: _modo == _Modo.espera
         ? Center(child: Texto(_c.mesFalhou('esc_${_c.mesAtual}') ? 'Sem internet. A Escalada ainda\nnão foi salva neste aparelho.' : 'Buscando os dados...'))
         : Semantics(
-            label: 'Escalada do mês. ${[for (final id in todos) '${nomes[id]}, ${plural(_atual!.degraus[id]!, 'degrau', 'degraus')}'].join('. ')}.',
+            label: 'Escalada do mês. ${[for (final id in [..._atual!.jogam, 'sofa']) '${nomes[id]}, ${plural(_atual!.degraus[id]!, 'degrau', 'degraus')}'].join('. ')}.',
             child: Stack(fit: StackFit.expand, children: [
               RepaintBoundary(child: CustomPaint(painter: PintorEscalada(_motor, Cenario.unico), willChange: true)),
               if (_pausado) const Center(child: _Selo('Pausado')),
@@ -269,7 +313,7 @@ class _EscaladaTelaState extends State<EscaladaTela> with SingleTickerProviderSt
             Expanded(child: Text(e == null ? 'Escalada' : 'Escalada de ${nomeDoMes(e.mes).split(' ').first.toLowerCase()}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w500, color: claro))),
             const SizedBox(width: 48),
           ]),
-          _cena(),
+          Listener(onPointerDown: (_) => _ficar(), child: _cena()),
           if (e != null)
             Expanded(
               child: SingleChildScrollView(
@@ -311,7 +355,7 @@ class _Placar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    for (final id in todos)
+    for (final id in [...e.jogam, 'sofa'])
       Expanded(
         child: Column(children: [
           Avatar(id, faltas: faltasDoAvatar(context, id), lado: 64),
@@ -334,7 +378,7 @@ class _Premios extends StatelessWidget {
     for (final n in [...acampamentos, degrausTopo])
       Builder(builder: (context) {
         // O prêmio do topo é só de quem venceu.
-        final quem = n == degrausTopo ? vencedores(e.vencedor) : ['leo', 'fran'].where((p) => e.degraus[p]! >= n).toList();
+        final quem = n == degrausTopo ? vencedores(e.vencedor) : e.jogam.where((p) => e.degraus[p]! >= n).toList();
         return Container(
           margin: const EdgeInsets.only(bottom: 6),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -342,7 +386,7 @@ class _Premios extends StatelessWidget {
           child: Row(children: [
             SizedBox(width: 62, child: Text(n == degrausTopo ? 'Topo' : '$n', style: const TextStyle(fontSize: 18, color: amarelo))),
             Expanded(child: Text(e.premio(n), style: const TextStyle(fontSize: 17, color: claro))),
-            Text(quem.map((p) => nomes[p]).join(' e '), style: const TextStyle(fontSize: 15, color: Color(0xFF9FE1CB))),
+            ConstrainedBox(constraints: const BoxConstraints(maxWidth: 110), child: Text(juntar(quem), textAlign: TextAlign.right, style: const TextStyle(fontSize: 15, color: Color(0xFF9FE1CB)))),
           ]),
         );
       }),

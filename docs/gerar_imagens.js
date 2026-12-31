@@ -10,14 +10,19 @@ const res = path.join(__dirname, '../app/android/app/src/main/res');
   await p.goto('file://' + path.join(__dirname, 'layout.html'));
   await p.evaluate(() => document.fonts.ready);
   await (await p.$('.tv')).screenshot({ path: path.join(__dirname, 'layout.png') });
-  const cal = await b.newPage({ viewport: { width: 360, height: 640 }, deviceScaleFactor: 3 });
-  await cal.goto('file://' + path.join(__dirname, 'calendario.html'));
-  await cal.evaluate(() => document.fonts.ready);
-  await (await cal.$('.w')).screenshot({ path: path.join(__dirname, 'calendario.png') });
-  const tv = await b.newPage({ viewport: { width: 960, height: 540 }, deviceScaleFactor: 2 });
-  await tv.goto('file://' + path.join(__dirname, 'calendario_tv.html'));
-  await tv.evaluate(() => document.fonts.ready);
-  await tv.screenshot({ path: path.join(__dirname, 'calendario_tv.png') });
+  // Depois que o Flávio entra: 4 lugares no pódio e três pessoas no calendário.
+  const telas = [
+    ['layout_quatro.html', 'layout_quatro', 360, 3, '.tv'], ['layout_tv.html', 'layout_tv', 960, 2, '.tv'],
+    ['calendario.html#2', 'calendario', 360, 3, '.w'], ['calendario.html', 'calendario_tres', 360, 3, '.w'],
+    ['calendario_tv.html#2', 'calendario_tv', 960, 2, '.tv'], ['calendario_tv.html', 'calendario_tv_tres', 960, 2, '.tv'],
+  ];
+  for (const [arquivo, nome, width, deviceScaleFactor, parte] of telas) {
+    const q = await b.newPage({ viewport: { width, height: 540 }, deviceScaleFactor });
+    await q.goto(`file://${path.join(__dirname, arquivo)}`);
+    await q.evaluate(() => document.fonts.ready);
+    await (await q.$(parte)).screenshot({ path: path.join(__dirname, `${nome}.png`) });
+    await q.close();
+  }
   // Escalada: o HTML do modelo, parado em alguns momentos, com sorteio fixo. As
   // cenas dele vão para um arquivo, para o app desenhar exatamente as mesmas.
   const esc = await b.newPage({ viewport: { width: 984, height: 700 } });
@@ -42,7 +47,7 @@ const res = path.join(__dirname, '../app/android/app/src/main/res');
     fs.writeFileSync(path.join(__dirname, `escalada_${i + 1}.png`), Buffer.from(png.split(',')[1], 'base64'));
   }
   fs.writeFileSync(path.join(__dirname, 'escalada_cenas.json'), JSON.stringify({ passos: [...instantes].sort((x, y) => x - y), cenas: B }));
-  for (const nome of ['leo_velhinho', 'fran_velhinha']) {
+  for (const nome of ['leo_velhinho', 'fran_velhinha', 'flavio', 'flavio_velhinho']) {
     const q = await b.newPage({ viewport: { width: 84, height: 84 }, deviceScaleFactor: 4 });
     await q.setContent(`<body style="margin:0;background:#14161c">${fs.readFileSync(path.join(__dirname, `${nome}.svg.txt`), 'utf8').replace('<svg ', '<svg width="84" height="84" style="display:block" ')}`);
     await q.screenshot({ path: path.join(__dirname, `${nome}.png`) });

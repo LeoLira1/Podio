@@ -109,13 +109,18 @@ class Controle extends ChangeNotifier {
 
   /// Busca agora e depois a cada 15 segundos. Chamado ao abrir e ao voltar.
   Future<void> acordar() async {
+    _conferirNovidade = !tv;
+    novidade = null;
     _timer?.cancel();
     _timer = Timer.periodic(intervaloAtualizacao, (_) => atualizar());
     if (quem != null) await _recarregarFila();
     await atualizar();
   }
 
-  void dormir() => _timer?.cancel();
+  void dormir() {
+    _timer?.cancel();
+    novidade = null;
+  }
 
   @override
   void dispose() {
@@ -141,6 +146,7 @@ class Controle extends ChangeNotifier {
       // Uma marcação feita durante a busca já trouxe dados mais novos.
       if (antes == _pedidos) _receber(r);
       await _atualizarCalendario();
+      _procurarNovidade();
     } on SemInternet {
       // Fica com os últimos dados salvos; a manchete avisa depois de 1 hora.
     } on Recusado catch (e) {
@@ -256,7 +262,8 @@ class Controle extends ChangeNotifier {
     }
   }
 
-  /// Na TV, abrir a Escalada sozinha depois de um treino ou de uma falta.
+  /// Abrir a Escalada sozinha: na TV, depois de um treino ou de uma falta; no
+  /// celular, depois de marcar o treino e ao abrir o app com novidade.
   bool get escaladaSozinha => prefs.getBool('escalada_sozinha') ?? true;
   Future<void> escolherEscaladaSozinha(bool v) async {
     await prefs.setBool('escalada_sozinha', v);
@@ -277,9 +284,82 @@ class Controle extends ChangeNotifier {
     if (mes != mesAtual) return;
     // Compara com o que a TV mostrou por último; "Desfazer" volta ao mesmo lugar.
     final de = subida?.mes == mes ? subida : antes;
-    bool mexeu(String p) => de!.degraus[p] != e.degraus[p] || de.estrelas(p) != e.estrelas(p);
-    subida = de != null && (de.degraus['sofa'] != e.degraus['sofa'] || mexeu('leo') || mexeu('fran')) ? de : null;
+    bool mexeu(String p) => (de!.degraus[p] ?? 0) != e.degraus[p] || p != 'sofa' && de.estrelas(p) != e.estrelas(p);
+    subida = de != null && e.degraus.keys.any(mexeu) ? de : null;
   }
+
+  // ------------------------------------------- a Escalada sozinha no celular
+
+  /// A montanha que este celular mostrou por último, mesmo depois de fechar.
+  Escalada? _vista;
+  Escalada? get _montanhaVista {
+    if (_vista != null) return _vista;
+    try {
+      final t = prefs.getString('esc_vista');
+      return t == null ? null : _vista = Escalada(jsonDecode(t) as Map<String, dynamic>);
+    } on Object {
+      return null;
+    }
+  }
+
+  /// A tela mostrou [e] (ou a pessoa pulou): nada disso é novidade de novo.
+  void viuMontanha(Escalada e) {
+    if (tv || demo || e.mes != mesAtual) return;
+    _vista = e;
+    novidade = null;
+    prefs.setString('esc_vista', jsonEncode(e.json));
+  }
+
+  bool _conferirNovidade = false;
+
+  /// De onde a Escalada deve partir para mostrar o que aconteceu desde a última
+  /// vez. Só existe logo depois de abrir o app ou de voltar a ele.
+  Escalada? novidade;
+
+  void _procurarNovidade() {
+    if (!_conferirNovidade || _estado == null) return;
+    _conferirNovidade = false;
+    final agora = escalada(), vista = _montanhaVista;
+    if (agora == null || agora.mes != mesAtual) return;
+    final de = vista == null || !escaladaSozinha ? null : _partida(vista, agora);
+    // Primeiro uso, opção desligada ou só uma correção: guarda e não mostra.
+    de == null ? viuMontanha(agora) : novidade = de;
+  }
+
+  /// Depois de entrar, o que já existe na montanha não é novidade.
+  void _guardarPrimeira() {
+    final e = escalada();
+    if (e != null && _montanhaVista == null) viuMontanha(e);
+  }
+
+  Escalada? _partida(Escalada vista, Escalada agora) {
+    final festa = vitoriaNova;
+    final temFesta = festa != null && (vista.mes == festa.mes ? vista.vencedor != festa.vencedor : vista.mes.compareTo(festa.mes) < 0);
+    final virou = vista.mes != agora.mes;
+    final de = agora.partindoDe(virou ? null : vista);
+    return temFesta || de.subiuAte(agora) ? de : null;
+  }
+
+  /// Depois de "Fui na academia hoje": de onde sobe, ou nulo se não há o que
+  /// mostrar (guardado sem internet, desfeito, opção desligada).
+  Future<Escalada?> subidaDaMarca(String pessoa, String data) async {
+    if (tv || demo || !escaladaSozinha) return null;
+    try {
+      await _acompanhando?.timeout(const Duration(seconds: 3));
+    } on TimeoutException {
+      return null;
+    }
+    final agora = escalada();
+    if (agora == null || !const ['treino', 'bonus'].contains(agora.situacao(data, pessoa))) return null;
+    if (_montanhaVista case final vista? when vista.mes == agora.mes) {
+      final de = agora.partindoDe(vista);
+      if (de.situacao(data, pessoa) != agora.situacao(data, pessoa) && de.subiuAte(agora)) return de;
+    }
+    final de = agora.semMarca(pessoa, data);
+    return de.subiuAte(agora) ? de : null;
+  }
+
+  Future<void>? _acompanhando;
 
   /// O mês aberto acompanha o pódio; o atual fica salvo para ver sem internet.
   Future<void> _atualizarCalendario() async {
@@ -355,6 +435,8 @@ class Controle extends ChangeNotifier {
       _receber(r);
       mostrado = null;
       _avisar();
+      _conferirNovidade = false;
+      if (!tv) unawaited(atualizar().then((_) => _guardarPrimeira()));
       return null;
     } on Recusado catch (e) {
       return e.mensagem;
@@ -384,7 +466,7 @@ class Controle extends ChangeNotifier {
     mostrado = null;
     _calendarios.clear();
     _escaladas.clear();
-    subida = null;
+    subida = novidade = _vista = null;
     _calendarioDe = null;
     for (final k in ['quem', 'chave', 'estado', 'mostrado', 'primeiro_mes', ...prefs.getKeys().where((k) => k.startsWith('mes_') || k.startsWith('esc_'))]) {
       await prefs.remove(k);
@@ -396,6 +478,9 @@ class Controle extends ChangeNotifier {
   /// [tipo] nulo apaga a marcação do dia.
   Future<Resposta> marcar(String pessoa, String? tipo, {String? data, bool corrigir = false}) async {
     if (demo) return _marcarDemo(pessoa, tipo, data, corrigir);
+    // No meio de uma marcação a Escalada não abre por conta própria.
+    _conferirNovidade = false;
+    novidade = null;
     final dia = data ?? hoje;
     final pendente = fila.where((m) => m['pessoa'] == pessoa && m['data'] == dia).firstOrNull;
     if (!corrigir && fechaODia(pendente?['tipo'], tipo)) {
@@ -420,7 +505,7 @@ class Controle extends ChangeNotifier {
       }
       await nativo.agendarEnvio();
     } else if (r.situacao == Situacao.enviado) {
-      unawaited(_acompanhar());
+      unawaited(_acompanhando = _acompanhar());
     }
     _avisar();
     return r;

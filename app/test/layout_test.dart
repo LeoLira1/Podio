@@ -69,19 +69,25 @@ void main() {
     return parte;
   }
 
-  testWidgets('pódio, calendário e velhinhos iguais aos HTMLs aprovados', (tester) async {
+  testWidgets('pódio, calendário e avatares iguais aos HTMLs aprovados', (tester) async {
     await tester.runAsync(() async {
-      final podio = PintorPodio(estadoDemo());
-      expect(await comparar('layout', 'podio_demo', (c, w) => podio.paint(c, podio.medidas.tamanho * (w / 360))), lessThan(0.015));
-      final cal = PintorCalendario(mesDemo, calendarioDemo());
-      expect(await comparar('calendario', 'calendario_demo', (c, w) => cal.paint(c, cal.medidas.tamanho * (w / 360))), lessThan(0.018)); // muito texto pequeno: só bordas de letra
-      final tv = PintorCalendarioTv(mesDemo, calendarioDemo(), foco: 28);
-      expect(await comparar('calendario_tv', 'calendario_tv_demo', (c, w) => tv.paint(c, MedidasCalendarioTv.tamanho * (w / 960))), lessThan(0.012));
-      for (final (id, arquivo) in [('leo', 'leo_velhinho'), ('fran', 'fran_velhinha')]) {
+      Future<void> tela(String nome, double limite, CustomPainter p, Size medida) async =>
+          expect(await comparar(nome, '${nome}_demo', (c, w) => p.paint(c, medida * (w / medida.width))), lessThan(limite), reason: nome);
+      for (final (nome, flavio, medidas) in [('layout', false, medidasCelular), ('layout_quatro', true, medidasCelular), ('layout_tv', true, medidasTv)]) {
+        final p = PintorPodio(estadoDemo(CasoDemo.leo, flavio), medidas: medidas);
+        await tela(nome, 0.015, p, p.medidas.tamanho);
+      }
+      // Muito texto pequeno e, com três pessoas, mais quadrinhos: só bordas.
+      for (final (fim, flavio) in [('', false), ('_tres', true)]) {
+        final cal = PintorCalendario(mesDemo, calendarioDemo(flavio));
+        await tela('calendario$fim', flavio ? 0.021 : 0.018, cal, cal.medidas.tamanho);
+        await tela('calendario_tv$fim', flavio ? 0.014 : 0.012, PintorCalendarioTv(mesDemo, calendarioDemo(flavio), foco: 28), MedidasCalendarioTv.tamanho);
+      }
+      for (final (id, humor, arquivo) in [('leo', 3, 'leo_velhinho'), ('fran', 3, 'fran_velhinha'), ('flavio', 0, 'flavio'), ('flavio', 3, 'flavio_velhinho')]) {
         expect(await comparar(arquivo, arquivo, (c, w) {
           c.scale(w / 84);
-          desenharPessoa(c, id, 3);
-        }), lessThan(0.01));
+          desenharPessoa(c, id, humor);
+        }), lessThan(0.01), reason: arquivo);
       }
     });
   });

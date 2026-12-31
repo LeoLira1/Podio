@@ -95,6 +95,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           PIN_LEO: ${{ secrets.PIN_LEO }}
           PIN_FRAN: ${{ secrets.PIN_FRAN }}
+          PIN_FLAVIO: ${{ secrets.PIN_FLAVIO }}
           PIN_TV: ${{ secrets.PIN_TV }}
           ASSINATURA_FRASE: ${{ secrets.ASSINATURA_FRASE }}
 
@@ -127,7 +128,7 @@ jobs:
         run: |
           node ../ferramentas/segredos_worker.mjs teste > "$RUNNER_TEMP/teste.json"
           npx wrangler deploy --name podio-api-teste --var MODO_TESTE:1 --var PREFIXO:teste_ --secrets-file "$RUNNER_TEMP/teste.json"
-          node -e 'const s=require(process.argv[1]);for(const p of ["PIN_LEO","PIN_FRAN","PIN_TV"])console.log(`${p}=${s[p]}`)' "$RUNNER_TEMP/teste.json" >> "$GITHUB_ENV"
+          node -e 'const s=require(process.argv[1]);for(const p of ["PIN_LEO","PIN_FRAN","PIN_FLAVIO","PIN_TV"])console.log(`${p}=${s[p]}`)' "$RUNNER_TEMP/teste.json" >> "$GITHUB_ENV"
       - name: Testar o caminho completo (marcar na API e conferir o que a TV recebe)
         run: API_TESTE="https://podio-api-teste.$SUBDOMINIO.workers.dev" node scripts/caminho_completo.mjs
       - name: Apagar os dados de teste
@@ -140,6 +141,7 @@ jobs:
         env:
           PIN_LEO: ${{ secrets.PIN_LEO }}
           PIN_FRAN: ${{ secrets.PIN_FRAN }}
+          PIN_FLAVIO: ${{ secrets.PIN_FLAVIO }}
           PIN_TV: ${{ secrets.PIN_TV }}
         run: |
           node ../ferramentas/segredos_worker.mjs > "$RUNNER_TEMP/segredos.json"

@@ -196,6 +196,18 @@ class EsperaLonga extends StatelessWidget {
   Widget build(BuildContext context) => child;
 }
 
+/// Cartões ou colunas lado a lado, com um espaço entre eles.
+class LadoALado extends StatelessWidget {
+  const LadoALado(this.filhos, {super.key});
+
+  final List<Widget> filhos;
+
+  @override
+  Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    for (final (i, f) in filhos.indexed) ...[if (i > 0) vao, Expanded(child: f)],
+  ]);
+}
+
 /// Na TV, 15 segundos sem mexer no controle voltam para o pódio.
 class Inatividade extends StatefulWidget {
   const Inatividade({super.key, required this.navegador, required this.child});

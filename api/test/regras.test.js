@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { calcularEstado, calcularCalendario, calcularEscalada } from '../src/regras.js';
 import * as F from '../src/frases.js';
-import { somar, fimDoMes } from '../src/datas.js';
+import { somar, fimDoMes, descanso, feriado, intervalo } from '../src/datas.js';
+import { chaves } from '../src/participantes.js';
 
 // Semana de referência: segunda 2027-03-08 a domingo 2027-03-14.
 const S = ['2027-03-08', '2027-03-09', '2027-03-10', '2027-03-11', '2027-03-12', '2027-03-13', '2027-03-14'];
@@ -18,6 +19,9 @@ const calc = (agora, dias = [], extra = {}) => {
 const de = (e, id) => e.estado.podio.find((p) => p.id === id);
 const desafio = (o = {}) => ({ id: 'x', desafiante: 'fran', desafiado: 'leo', desafio: 'treinar amanhã', prenda: 'lavar a louça', dias: 1, treinos: 1, data_falta: S[0], criado_dia: S[1], criado_em: as(S[1]), ...o });
 
+/** Roda um teste com os desafios ligados: o código deles continua guardado. */
+const comDesafios = (nome, f) => test(nome, () => { chaves.desafios = true; try { f(); } finally { chaves.desafios = false; } });
+
 const cal = (mes, agora, dias = [], extra = {}) => {
   const { login = S[0], ...resto } = extra;
   return calcularCalendario({ pessoas: ['leo', 'fran'].map((id) => ({ id, primeiro_login: login })), dias, desafios: [], configuracoes: [], ...resto }, mes, agora);
@@ -28,7 +32,8 @@ test('calendário: meses de 28 a 31 dias e virada de ano', () => {
   // A semana de 28/12 a 03/01 fica dividida entre os dois anos.
   const o = { login: '2026-12-28' };
   const [dez, jan] = ['2026-12', '2027-01'].map((m) => cal(m, as('2027-01-04'), [], o));
-  assert.deepEqual([dez.faltas.leo, jan.faltas.leo, jan.primeiro, jan.atual], [4, 1, '2026-12', '2027-01']);
+  // 01/01 é feriado: só dezembro tem faltas.
+  assert.deepEqual([dez.faltas.leo, jan.faltas.leo, jan.primeiro, jan.atual], [4, 0, '2026-12', '2027-01']);
 });
 
 test('calendário: futuro, hoje sem marcação e antes do primeiro uso ficam abertos; fim de semana é descanso', () => {
@@ -59,7 +64,7 @@ test('preguiça marcada em dia anterior ao primeiro login conta como falta', () 
 });
 
 test('com os dois velhinhos a manchete é sempre a mesma', () => {
-  assert.equal(calc(as(S[2])).estado.manchete.texto === F.VELHINHOS, false);
+  assert.equal(calc(as(S[2])).estado.manchete.texto.includes('velhinhos'), false);
   for (const d of [S[3], S[5], S[6]]) assert.equal(calc(as(d)).estado.manchete.texto, 'O sofá venceu os dois velhinhos!');
 });
 
@@ -129,7 +134,7 @@ test('doente e viagem justificam sem tirar pontos', () => {
   assert.deepEqual(e.estado.dias.leo.slice(0, 3), ['treino', 'doente', 'viagem']);
 });
 
-test('preguiça não justifica: vira falta depois da meia-noite', () => {
+comDesafios('preguiça não justifica: vira falta depois da meia-noite', () => {
   const dias = [reg('leo', S[0]), reg('leo', S[1], 'preguica')];
   let e = calc(as(S[1], '23:59'), dias);
   assert.equal(de(e, 'leo').faltas, 0);
@@ -166,9 +171,9 @@ test('empates: Leo e Fran juntos; pessoa antes do Sofá', () => {
 
 test('semana empatada: título para os dois e manchete de domingo', () => {
   const dias = S.slice(0, 5).flatMap((d) => [reg('leo', d), reg('fran', d)]);
-  assert.ok(F.CAMPEOES.includes(calc(as(S[6]), dias).estado.manchete.texto));
+  assert.ok(F.CAMPEOES.map((f) => F.preencherGrupo(f, ['leo', 'fran'])).includes(calc(as(S[6]), dias).estado.manchete.texto));
   const e = calc(as('2027-03-15'), dias);
-  assert.equal(e.mudancas[0].campeao, 'empate');
+  assert.equal(e.mudancas[0].campeao, 'leo+fran');
   assert.deepEqual(e.estado.titulos.contagem, { leo: 1, fran: 1, sofa: 0 });
   // Empatados atrás do Sofá não ganham.
   assert.equal(calc(as('2027-03-15'), dias.slice(0, 4)).mudancas[0].campeao, 'sofa');
@@ -198,7 +203,7 @@ test('a semana de 21/12/2026 não tem falta; a partir de 28/12 tem', () => {
   assert.equal(calc(as('2026-12-29'), dias, o).estado.mes.leo, 1);
 });
 
-test('desafio que atravessa o fim de semana', () => {
+comDesafios('desafio que atravessa o fim de semana', () => {
   // Lançado na sexta, no sábado ou no domingo: vale para a segunda.
   for (const criado_dia of [S[4], S[5], S[6]]) {
     const o = { desafios: [desafio({ criado_dia, data_falta: S[3] })] };
@@ -233,7 +238,7 @@ test('trocar o modo não muda o resultado de semanas passadas', () => {
   assert.equal(e.estado.mes.leo, 5);
 });
 
-test('desafio cumprido devolve 10 pontos, tira 10 do Sofá e mantém o X', () => {
+comDesafios('desafio cumprido devolve 10 pontos, tira 10 do Sofá e mantém o X', () => {
   const fran = S.map((d) => reg('fran', d));
   const e = calc(as(S[2]), [...fran.slice(0, 3), reg('leo', S[1]), reg('leo', S[2])], { desafios: [desafio()] });
   assert.equal(e.estado.desafios[0].situacao, 'cumprido');
@@ -243,7 +248,7 @@ test('desafio cumprido devolve 10 pontos, tira 10 do Sofá e mantém o X', () =>
   assert.equal(e.estado.botao.ativo, false);
 });
 
-test('desafio: ativo no prazo, vencido depois, e a mesma falta não repete', () => {
+comDesafios('desafio: ativo no prazo, vencido depois, e a mesma falta não repete', () => {
   let e = calc(as(S[1]), [reg('leo', S[1])], { desafios: [desafio()] });
   assert.equal(e.estado.botao.texto, 'Leo: treinar amanhã ou lavar a louça');
   e = calc(as(S[2]), [reg('leo', S[1])], { desafios: [desafio()] });
@@ -253,7 +258,7 @@ test('desafio: ativo no prazo, vencido depois, e a mesma falta não repete', () 
   assert.equal(e.estado.faltas_desafiaveis.leo, S[2]);
 });
 
-test('desafio: dia justificado e domingo não gastam o prazo; falta corrigida anula', () => {
+comDesafios('desafio: dia justificado e domingo não gastam o prazo; falta corrigida anula', () => {
   let e = calc(as(S[3]), [reg('leo', S[2], 'doente')], { desafios: [desafio()] });
   assert.equal(e.estado.desafios[0].situacao, 'ativo');
   e = calc(as(S[6]), [], { desafios: [desafio({ criado_dia: S[5], data_falta: S[4] })] });
@@ -262,7 +267,7 @@ test('desafio: dia justificado e domingo não gastam o prazo; falta corrigida an
   assert.equal(de(e, 'leo').pontos, 20);
 });
 
-test('desafio de sábado cumprido na segunda pontua na semana nova', () => {
+comDesafios('desafio de sábado cumprido na segunda pontua na semana nova', () => {
   const dias = [reg('leo', '2027-03-15')];
   const e = calc(as('2027-03-15'), dias, { desafios: [desafio({ criado_dia: S[6], data_falta: S[5] })] });
   assert.equal(de(e, 'leo').pontos, 20);
@@ -282,10 +287,16 @@ test('frases: pelo menos 20 por situação, curtas e diferentes a cada dia', () 
     assert.ok(lista.length >= 20);
     assert.equal(new Set(lista).size, lista.length);
   }
-  for (const f of Object.entries(F).filter(([, v]) => Array.isArray(v)).flatMap(([, v]) => v)) {
-    for (const id of ['leo', 'fran']) {
-      const t = F.preencher(f, id, 6);
-      assert.ok(t.length <= 37, t);
+  const lista = Object.entries(F).filter(([, v]) => Array.isArray(v)).flatMap(([, v]) => v).concat(F.VELHINHOS);
+  const usos = [];
+  for (const f of lista) {
+    const grupo = /\{(Ns|de Ns|Nomes|os dois|Os dois|dois|Dois|Dupla|Dupla falta|esta dupla)\}/.test(f);
+    if (!grupo) usos.push(...['leo', 'fran', 'flavio'].map((id) => F.preencher(f, id, 6)));
+    else for (const ids of [['leo', 'fran'], ['fran', 'flavio'], ['leo', 'fran', 'flavio']]) usos.push(F.preencherGrupo(f, ids));
+  }
+  for (const t of usos) {
+    {
+      assert.ok(t.length <= (t.includes('Flávio') ? 40 : 37), t);
       assert.ok(!/[{}]/.test(t), t);
     }
   }
@@ -306,7 +317,7 @@ const esc = (mes, agora, dias = [], extra = {}) => {
 const uteis = (mes) => Array.from({ length: Number(fimDoMes(mes).slice(8)) }, (_, i) => `${mes}-${String(i + 1).padStart(2, '0')}`).filter((d) => new Date(d).getUTCDay() % 6);
 const treinou = (p, ds) => ds.map((d) => reg(p, d));
 
-test('escalada: treino sobe 1, falta sobe o Sofá, desafio cumprido sobe 1 extra, resto não mexe', () => {
+comDesafios('escalada: treino sobe 1, falta sobe o Sofá, desafio cumprido sobe 1 extra, resto não mexe', () => {
   const dias = [reg('leo', '2027-03-01'), reg('leo', '2027-03-03'), reg('leo', '2027-03-04', 'doente'), reg('leo', '2027-03-05', 'viagem'), reg('leo', '2027-03-06'), ...treinou('fran', uteis('2027-03').slice(0, 5))];
   const e = esc('2027-03', as('2027-03-07'), dias, { desafios: [desafio({ data_falta: '2027-03-02', criado_dia: '2027-03-02' })] });
   assert.deepEqual(e.degraus, { leo: 3, fran: 5, sofa: 1 });
@@ -338,7 +349,7 @@ test('escalada: vence quem chega primeiro ao topo, e isso não muda depois', () 
   assert.deepEqual([e.vencedor, e.venceu_em, e.degraus.leo, e.degraus.fran], ['leo', u[15], 16, 16]);
   // No mesmo dia: vencem juntos.
   e = esc('2027-03', as(u[15]), [...leo, ...treinou('fran', u.slice(0, 16))]);
-  assert.deepEqual([e.vencedor, e.venceu_em], ['empate', u[15]]);
+  assert.deepEqual([e.vencedor, e.venceu_em], ['leo+fran', u[15]]);
   // Corrigir um dia recalcula.
   e = esc('2027-03', as(u[15]), [...leo.slice(1), ...treinou('fran', u.slice(0, 10))]);
   assert.deepEqual([e.vencedor, e.degraus.leo], [null, 15]);
@@ -356,7 +367,7 @@ test('escalada: ninguém no topo, vence o mais alto no fim do mês', () => {
   const de = (l, f, hoje) => esc('2027-03', as(hoje), [...treinou('leo', u.slice(0, l)), ...viagem('leo', u.slice(l)), ...treinou('fran', u.slice(0, f)), ...viagem('fran', u.slice(f))]);
   assert.equal(de(5, 3, '2027-03-31').vencedor, null);
   assert.deepEqual([de(5, 3, '2027-04-01').vencedor, de(5, 3, '2027-04-01').venceu_em], ['leo', '2027-03-31']);
-  assert.equal(de(4, 4, '2027-04-01').vencedor, 'empate');
+  assert.equal(de(4, 4, '2027-04-01').vencedor, 'leo+fran');
   assert.equal(de(0, 0, '2027-04-01').vencedor, null);
   // 3 treinos e 3 faltas do Leo: empate com o Sofá, a pessoa fica na frente.
   const e = esc('2027-03', as('2027-04-01'), [...treinou('leo', u.slice(0, 3)), ...viagem('leo', u.slice(6)), ...viagem('fran', u)]);
@@ -369,7 +380,8 @@ test('escalada: dezembro de 2026 é aquecimento; cada mês começa do zero, com 
   const dez = esc('2026-12', as('2027-01-05'), dias, o);
   assert.deepEqual([dez.aquecimento, dez.vencedor, dez.degraus.leo], [true, null, 16]);
   const jan = esc('2027-01', as('2027-01-04'), dias, o);
-  assert.deepEqual([jan.aquecimento, jan.degraus], [false, { leo: 2, fran: 1, sofa: 0 }]);
+  // uteis() inclui 01/01, que é feriado: não sobe ninguém.
+  assert.deepEqual([jan.aquecimento, jan.degraus, jan.estrelas], [false, { leo: 1, fran: 0, sofa: 0 }, { leo: 1, fran: 1 }]);
   assert.deepEqual(calc(as('2027-01-05'), dias, { login: '2026-12-01' }).mudancasMes, []);
   // Meses de 4, 5 e 6 semanas.
   for (const [mes, n] of [['2027-02', 28], ['2027-01', 31], ['2027-05', 31]]) assert.equal(esc(mes, as(`${mes}-20`)).dias.length, n);
@@ -386,9 +398,144 @@ test('vencedor do mês entra em Títulos e muda se um dia for corrigido', () => 
   const o = { login: '2027-03-01' };
   assert.deepEqual(calc(as('2027-03-10'), dias.filter((d) => d.data < '2027-03-11'), o).estado.titulos.meses, []);
   assert.equal(calc(as('2027-03-31'), dias, o).estado.titulos.meses[0].vencedor, 'leo'); // chegou ao topo
+  // 26/03 é feriado: a Fran tem 12 faltas, não 13.
   const e = calc(as('2027-04-02'), dias, o);
-  assert.deepEqual(e.mudancasMes, [{ mes: '2027-03', vencedor: 'leo', leo: 16, fran: 10, sofa: 13 }]);
+  assert.deepEqual(e.mudancasMes, [{ mes: '2027-03', vencedor: 'leo', leo: 16, fran: 10, sofa: 12 }]);
   assert.deepEqual(calc(as('2027-04-02'), dias, { ...o, escaladas: e.mudancasMes }).mudancasMes, []);
   const c = calc(as('2027-04-02'), [...treinou('leo', u.slice(0, 15)), ...treinou('fran', u.slice(0, 16)), reg('leo', u[15], 'doente')], { ...o, escaladas: e.mudancasMes });
   assert.equal(c.mudancasMes[0].vencedor, 'fran');
+});
+
+// ------------------------------------------------- três pessoas
+
+const TODOS = ['leo', 'fran', 'flavio'];
+const trio = (agora, dias = [], extra = {}) => calc(agora, dias, { login: undefined, ...extra, pessoas: TODOS.map((id) => ({ id, primeiro_login: extra.flavio && id === 'flavio' ? extra.flavio : S[0] })) });
+const lugares = (e) => e.estado.podio.map((p) => [p.id, p.colocacao]);
+
+test('Flávio só entra no jogo depois do primeiro login', () => {
+  const pessoas = [...['leo', 'fran'].map((id) => ({ id, primeiro_login: S[0] })), { id: 'flavio', primeiro_login: null }];
+  const e = calc(as(S[2]), [], { pessoas }).estado;
+  assert.deepEqual([e.pessoas, e.podio.length, Object.keys(e.dias), Object.keys(e.mes)], [['leo', 'fran'], 3, ['leo', 'fran'], ['leo', 'fran']]);
+  assert.deepEqual(e, calc(as(S[2])).estado);
+  // Entrou na quarta: segunda e terça não são falta, quarta é (na quinta).
+  const d = trio(as(S[3]), [], { flavio: S[2] });
+  assert.deepEqual([de(d, 'flavio').faltas, d.estado.dias.flavio.slice(0, 5), d.estado.podio.length], [1, ['futuro', 'futuro', 'falta', 'futuro', 'futuro'], 4]);
+  assert.equal(de(d, 'sofa').pontos, 70); // 3 do Leo, 3 da Fran e 1 do Flávio
+  // Dia de antes do primeiro login não conta nem aparece para corrigir.
+  const antes = trio(as(S[2]), [reg('flavio', S[1])], { flavio: S[2] });
+  assert.deepEqual([de(antes, 'flavio').pontos, antes.estado.ultimos.flavio.map((x) => x.data)], [0, [S[2]]]);
+});
+
+test('semanas e meses anteriores ao Flávio não mudam', () => {
+  const agora = as('2027-04-07');
+  const sem = calc(agora, [reg('leo', S[0])], { login: '2027-03-01' });
+  const com = calc(agora, [reg('leo', S[0])], { pessoas: TODOS.map((id) => ({ id, primeiro_login: id === 'flavio' ? '2027-04-07' : '2027-03-01' })) });
+  assert.deepEqual([com.mudancas, com.mudancasMes], [sem.mudancas, sem.mudancasMes]);
+  assert.ok(com.mudancasMes.length && !('flavio' in com.mudancasMes[0]) && !('flavio' in com.mudancas[0]));
+  // Já gravadas no formato antigo: nada é regravado.
+  const antigas = sem.mudancas.map((t) => ({ ...t, campeao: t.campeao === 'leo+fran' ? 'empate' : t.campeao }));
+  assert.deepEqual(calc(agora, [reg('leo', S[0])], { login: '2027-03-01', titulos: antigas, escaladas: sem.mudancasMes }).mudancas, []);
+});
+
+test('empates de 2 e de 3: dividem o lugar e o próximo pula', () => {
+  const t = (...l) => l.map((id) => reg(id, S[0]));
+  assert.deepEqual(lugares(trio(as(S[0]), t(...TODOS))), [['leo', 1], ['fran', 1], ['flavio', 1], ['sofa', 4]]);
+  assert.deepEqual(lugares(trio(as(S[0]), t('fran', 'flavio'))), [['fran', 1], ['flavio', 1], ['leo', 3], ['sofa', 4]]);
+  assert.deepEqual(lugares(trio(as(S[0]), t('flavio'))), [['flavio', 1], ['leo', 2], ['fran', 2], ['sofa', 4]]);
+  // Terça: Flávio 10, empatado com o Sofá? Leo e Fran faltaram: Sofá 20.
+  assert.deepEqual(lugares(trio(as(S[1]), t('flavio'))), [['sofa', 1], ['flavio', 2], ['leo', 3], ['fran', 3]]);
+  // Uma falta só: Leo e Fran com 10, Sofá com 10. As pessoas ficam na frente; Flávio é o 4º.
+  assert.deepEqual(lugares(trio(as(S[1]), t('leo', 'fran'))), [['leo', 1], ['fran', 1], ['sofa', 3], ['flavio', 4]]);
+});
+
+test('semana e mês empatados guardam quem empatou', () => {
+  const dias = (...l) => l.flatMap((id) => S.slice(0, 5).map((d) => reg(id, d)));
+  const fim = (...l) => trio(as('2027-03-15'), dias(...l));
+  assert.equal(fim('leo', 'flavio').mudancas[0].campeao, 'leo+flavio');
+  assert.deepEqual(fim(...TODOS).mudancas[0], { semana: S[0], campeao: 'leo+fran+flavio', leo: 50, fran: 50, flavio: 50, sofa: 0 });
+  assert.deepEqual(fim(...TODOS).estado.titulos.contagem, { leo: 1, fran: 1, flavio: 1, sofa: 0 });
+  // O valor antigo significa Leo e Fran.
+  const velho = calc(as('2027-03-15'), [], { titulos: [{ semana: '2027-01-04', campeao: 'empate', leo: 50, fran: 50, sofa: 0 }, { semana: '2027-03-08', campeao: null, leo: 0, fran: 0, sofa: 0 }] });
+  const t = velho.estado.titulos;
+  assert.deepEqual([t.contagem.leo, t.contagem.fran, t.semanas.at(-1).campeao], [1, 1, 'leo+fran']);
+  // Quem não treinou estava viajando: o Sofá não sobe.
+  const mes = (l) => calcularEscalada({ pessoas: TODOS.map((id) => ({ id, primeiro_login: '2027-03-01' })), dias: TODOS.flatMap((id) => uteis('2027-03').slice(0, 16).map((d) => reg(id, d, l.includes(id) ? 'treino' : 'viagem'))), desafios: [], configuracoes: [] }, '2027-03', as('2027-03-23'));
+  assert.equal(mes(TODOS).vencedor, 'leo+fran+flavio');
+  assert.equal(mes(['fran', 'flavio']).vencedor, 'fran+flavio');
+  assert.equal(mes(['flavio']).vencedor, 'flavio');
+});
+
+test('os três velhinhos e as frases de grupo', () => {
+  assert.equal(trio(as(S[3])).estado.manchete.texto, 'O sofá venceu os três velhinhos!');
+  assert.equal(F.preencherGrupo('Empate! A coroa é {de Ns}!', ['fran', 'flavio'], false), 'Empate! A coroa é de Fran e Flávio!');
+  assert.equal(F.preencherGrupo('Empate! A coroa é {de Ns}!', TODOS), 'Empate! A coroa é dos três!');
+});
+
+// ------------------------------------------------- feriados
+
+test('feriados: lista, Páscoa e início em 2027', () => {
+  assert.deepEqual(intervalo('2027-01-01', '2027-12-31').filter(feriado), ['2027-01-01', '2027-03-26', '2027-04-21', '2027-05-01', '2027-09-07', '2027-10-12', '2027-11-02', '2027-11-15', '2027-11-20', '2027-12-25']);
+  assert.equal(feriado('2027-03-26'), 'Sexta-feira Santa');
+  assert.deepEqual(['2028-04-14', '2029-03-30', '2030-04-19', '2038-04-23'].map(feriado), Array(4).fill('Sexta-feira Santa'));
+  assert.deepEqual(['2026-12-25', '2026-11-20', '2027-02-09', '2027-05-27'].map(feriado), [null, null, null, null]);
+  assert.ok(descanso('2027-01-01') && descanso('2027-01-02') && !descanso('2026-12-25'));
+});
+
+test('01/01/2027: sem marcação não é falta; treino vira só estrela', () => {
+  const o = { login: '2026-12-28' };
+  let e = calc(as('2027-01-02'), [], o);
+  assert.deepEqual([e.estado.dias.leo[4], e.estado.dias.fran[4], de(e, 'leo').faltas, de(e, 'sofa').pontos], ['folga', 'folga', 4, 80]);
+  e = calc(as('2027-01-01'), [reg('leo', '2027-01-01'), reg('fran', '2027-01-01', 'preguica')], o);
+  assert.deepEqual([e.estado.dias.leo[4], e.estado.dias.fran[4], de(e, 'leo').pontos], ['bonus', 'folga', 0]);
+  assert.ok(!F.PREGUICA.some((f) => F.preencher(f, 'fran') === e.estado.manchete.texto));
+  const m = esc('2027-01', as('2027-01-04'), [reg('leo', '2027-01-01')], o);
+  assert.deepEqual([m.degraus, m.estrelas.leo, m.dias[0].feriado, m.dias[0].descanso], [{ leo: 0, fran: 0, sofa: 0 }, 1, 'Ano-Novo', true]);
+  const c = cal('2027-01', as('2027-01-04'), [reg('leo', '2027-01-01')], o);
+  assert.deepEqual([c.dias[0].leo, c.dias[0].fran, c.dias[0].feriado, c.dias[1].feriado, c.dias[3].descanso, c.faltas.leo], ['bonus', 'folga', 'Ano-Novo', null, false, 0]);
+  assert.equal(e.estado.feriados['2027-03-26'], 'Sexta-feira Santa');
+});
+
+test('feriado antes de 2027 continua como era', () => {
+  // 25/12/2026 foi uma sexta da semana de teste; a regra não toca em nada antes de 2027.
+  const e = calc(as('2026-12-27'), [reg('leo', '2026-12-25')], { login: '2026-12-21' });
+  assert.deepEqual([e.estado.dias.leo[4], de(e, 'leo').pontos], ['treino', 10]);
+});
+
+test('semana com feriado: a meta nunca passa dos dias que valem', () => {
+  // Semana de 22 a 26/03/2027: sexta é feriado, quatro dias valem.
+  const q = intervalo('2027-03-22', '2027-03-25');
+  const faltas = (meta, treinos) => de(calc(as('2027-03-28'), q.slice(0, treinos).map((d) => reg('leo', d)), { login: '2027-03-22', configuracoes: [{ desde: '2027-03-22', modo: 'meta', meta }] }), 'leo').faltas;
+  assert.deepEqual([faltas(5, 4), faltas(4, 4), faltas(5, 3), faltas(3, 3), faltas(3, 0)], [0, 0, 1, 0, 3]);
+});
+
+// ------------------------------------------------- desafios escondidos e provocação
+
+test('desafios desligados: somem das telas, mas o que já foi cumprido continua valendo', () => {
+  const o = { desafios: [desafio()] };
+  const dias = [reg('leo', S[1]), reg('leo', S[2])];
+  const e = calc(as(S[3]), dias, o);
+  assert.deepEqual([e.estado.desafios, e.estado.desafiaveis, e.estado.botao.ativo], [[], [], false]);
+  assert.equal(de(e, 'leo').pontos, 30);
+  const m = esc('2027-03', as(S[3]), dias, { ...o, login: S[0] });
+  assert.deepEqual([m.degraus.leo, m.dias.flatMap((d) => d.desafios)], [3, []]);
+  assert.ok(cal('2027-03', as(S[3]), dias, o).dias.every((d) => !d.desafios.length));
+});
+
+test('a provocação nunca mostra conta errada', () => {
+  const p = (pts) => F.provocacoes(Object.entries(pts).sort((a, b) => b[1] - a[1]).map(([id, pontos]) => ({ id, pontos })));
+  assert.deepEqual(p({ leo: 0, fran: 0, sofa: 0 }), ['Tudo empatado. Quem treina primeiro?']);
+  assert.ok(p({ fran: 30, sofa: 20, leo: 10 }).includes('Fran, o Sofá está a 10 pontos de você!'));
+  assert.ok(p({ fran: 30, leo: 10, sofa: 0 }).includes('Leo, faltam 20 pontos para alcançar a Fran!'));
+  assert.ok(p({ leo: 30, flavio: 30, fran: 10, sofa: 0 }).includes('Fran, faltam 20 pontos para alcançar o Leo e o Flávio!'));
+  // Em qualquer situação, o número é a diferença exata entre dois do pódio.
+  for (let i = 0; i < 300; i++) {
+    const dias = TODOS.flatMap((id, k) => S.slice(0, 5).filter((_, d) => (i >> ((d * 3 + k) % 9)) & 1).map((d) => reg(id, d)));
+    for (const d of S) {
+      const { podio, botao } = trio(as(d), dias).estado;
+      const n = Number(/(\d+) ponto/.exec(botao.texto)?.[1] ?? 0);
+      const citados = podio.filter((x) => botao.texto.includes(x.nome)).map((x) => x.pontos);
+      if (n) assert.equal(Math.max(...citados) - Math.min(...citados), n, botao.texto);
+      else assert.equal(new Set(podio.map((x) => x.pontos)).size, 1, botao.texto);
+    }
+  }
 });

@@ -16,11 +16,18 @@ svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 .d .f svg{width:20px;height:20px}
 .d .l{background:#085041;color:#9FE1CB}
 .d .n{background:#712B13;color:#F5C4B3}
+.d .z{background:#1B3F73;color:#B5D4F4}
 .d .e{background:#633806;color:#FAC775}
 .d .e svg,.leg .e,.k .e{fill:currentColor}
 .k .e{color:#FAC775;vertical-align:-2px}
 .leg{display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:center;margin:12px 0;color:#d1d1d1}
 .leg svg{vertical-align:-2px}
+.leg b{display:inline-block;font-weight:400;border-radius:4px;width:20px;height:17px;line-height:15px;text-align:center;margin-right:4px}
+.leg b svg{width:13px;height:13px;vertical-align:-3px}
+.tres .mes{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tres .k{height:86px;box-sizing:border-box;white-space:nowrap;padding:8px 0;font-size:12px}
+.tres .k div{font-size:24px;line-height:34px}
+.tres .k p{margin:2px 0 1px;font-size:14px;font-weight:500;line-height:19px}
 .mes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .k{border-radius:8px;padding:8px;text-align:center;font-size:13px;background:#343844}
 .k div{font-size:32px;font-weight:500;line-height:1.1}
@@ -43,16 +50,26 @@ svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-l
 <div class="topo"><svg><use href="#ant"/></svg>Janeiro 2027<svg><use href="#prox"/></svg></div>
 <div class="c sem"><span>Seg</span><span>Ter</span><span>Qua</span><span>Qui</span><span>Sex</span><span>Sáb</span><span>Dom</span></div>
 <div class="c" id="cal"></div>
-<div class="leg"><span>Em cima: Leo</span><span>Embaixo: Fran</span><span style="color:#F09595"><svg><use href="#falta"/></svg> Falta</span><span><svg><use href="#doente"/></svg> Doente</span><span><svg><use href="#viagem"/></svg> Viagem</span><span style="color:#FAC775"><svg class="e"><use href="#bonus"/></svg> Bônus</span><span><svg><use href="#descanso"/></svg> Descanso</span></div>
-<div class="mes"><div class="k pior"><div>5 faltas</div>Leo, 14 treinos e 2 <svg class="e"><use href="#bonus"/></svg></div><div class="k"><div>2 faltas</div>Fran, 18 treinos</div></div>
+<div class="leg" id="leg"></div>
+<div class="mes" id="mes"></div>
 </div>
 <script>
-// Os mesmos dados de calendario_tv.html. vazios = quadros antes do dia 1.
-const vazios=4,hoje=28,leo={7:'falta',8:'falta',13:'falta',20:'falta',27:'falta',15:'doente',9:'bonus',23:'bonus'},fran={12:'falta',21:'falta'};
-const q=(quem,d,cor)=>{const t=quem[d]||((d+vazios-1)%7>4?'descanso':d>hoje?'aberto':'treino');return `<i class="${{falta:'f',bonus:'e',treino:cor}[t]||''}"><svg><use href="#${t}"/></svg></i>`};
+// Os mesmos dados nos dois calendários. vazios = quadros antes do dia 1. O dia 1 é feriado.
+// Com #2 no endereço, só Leo e Fran: o desenho de antes do primeiro login do Flávio.
+const vazios=4,hoje=28,dois=location.hash=='#2';
+const gente=[['Leo','l',{7:'falta',8:'falta',13:'falta',20:'falta',27:'falta',15:'doente',9:'bonus',23:'bonus'}],['Fran','n',{12:'falta',21:'falta'}],['Flávio','z',{6:'falta',14:'falta',22:'falta',18:'viagem',19:'viagem',16:'bonus'}]].slice(0,dois?2:3);
+const parado=(d)=>d==1||(d+vazios-1)%7>4;
+const fez=(m,d)=>m[d]||(parado(d)?'descanso':d>hoje?'aberto':'treino');
+const ic=(t)=>`<svg class="${t=='bonus'?'e':''}"><use href="#${t}"/></svg>`;
 let h='<span></span>'.repeat(vazios);
-for(let d=1;d<=31;d++)h+=`<div class="d">${d}${q(leo,d,'l')}${q(fran,d,'n')}</div>`;
+for(let d=1;d<=31;d++)h+=`<div class="d">${d}${gente.map(([,cor,m])=>{const t=fez(m,d);return `<i class="${{falta:'f',bonus:'e',treino:cor}[t]||''}"><svg><use href="#${t}"/></svg></i>`}).join('')}</div>`;
 document.getElementById('cal').innerHTML=h;
+const conta=(m,t)=>Array.from({length:hoje},(_,i)=>fez(m,i+1)).filter((x)=>x==t).length;
+const pior=Math.max(...gente.map(([,,m])=>conta(m,'falta')));
+if(!dois)document.querySelector('.w').classList.add('tres');
+const comuns=`<span style="color:#F09595">${ic('falta')} Falta</span><span>${ic('doente')} Doente</span><span>${ic('viagem')} Viagem</span><span style="color:#FAC775">${ic('bonus')} Bônus</span><span>${ic('descanso')} Descanso</span>`;
+document.getElementById('leg').innerHTML=(dois?'<span>Em cima: Leo</span><span>Embaixo: Fran</span>':gente.map(([n,cor])=>`<span class="d" style="background:none;padding:0"><b class="${cor}">${ic('treino')}</b>${n}</span>`).join(''))+comuns;
+document.getElementById('mes').innerHTML=gente.map(([n,,m])=>{const f=conta(m,'falta'),e=conta(m,'bonus'),t=`${conta(m,'treino')} treinos${e?` e ${e} ${ic('bonus')}`:''}`;return `<div class="k${f==pior?' pior':''}"><div>${f} faltas</div>${dois?`${n}, ${t}`:`<p>${n}</p>${t}`}</div>`}).join('');
 </script>
 </body>
 </html>

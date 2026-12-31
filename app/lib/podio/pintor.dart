@@ -17,7 +17,7 @@ class Medidas {
     required this.contadores, required this.numero, required this.fonteNumero,
     required this.rotulo, required this.fonteRotulo,
     required this.botao, required this.fonteBotao, required this.ajusteBotao,
-    this.quebrarBotao = 340,
+    this.quebrarBotao = 340, this.lugares = 3,
   });
 
   final Size tamanho;
@@ -27,7 +27,7 @@ class Medidas {
   final Offset origemSvg;
   final double escalaSvg;
 
-  /// Centro vertical de "Seg, Ter..." e topo das linhas de Leo e Fran.
+  /// Centro vertical de "Seg, Ter..." e topo da linha de cada pessoa.
   final double dias, fonteDias;
   final List<double> linhas;
   final double nomeX, fonteNome, ajusteNome;
@@ -42,6 +42,56 @@ class Medidas {
 
   /// Largura do texto (na fonte cheia) a partir da qual o botão usa duas linhas.
   final double quebrarBotao;
+
+  /// Quantos lugares tem o pódio: as pessoas e o Sofá.
+  final int lugares;
+
+  /// Em cima de 3 lugares, do 4º em diante todos ficam no chão. As contas dão
+  /// as medidas aprovadas para 4 e ainda servem se entrar mais alguém.
+  double get passo => 340 / lugares;
+  double centro(int posicao) => lugares == 3 ? _centro[posicao] : (const [1, 0, 2].elementAtOrNull(posicao) ?? posicao) * passo + passo / 2;
+  double get meioDegrau => lugares == 3 ? 50 : passo / 2 - 2.5;
+  double topo(int colocacao) => _topo.elementAtOrNull(colocacao) ?? 250;
+  double get escalaPessoa => lugares == 3 ? 1 : .94 * passo / 85;
+  double get escalaSofa => lugares == 3 ? 1 : .84 * passo / 85;
+}
+
+/// As medidas da tela para a quantidade de lugares deste estado.
+Medidas medidasPara(Medidas base, Estado e) {
+  final n = e.podio.length;
+  if (n <= 3) return base;
+  return _feitas[(base, n)] ??= identical(base, medidasTv) ? _tvPara(n) : _celularPara(n);
+}
+
+final _feitas = <(Medidas, int), Medidas>{};
+
+Medidas _tvPara(int lugares) {
+  final n = lugares - 1, vao = 156 / n, largo = (388 - 8 * (n - 1)) / n;
+  const b = medidasTv;
+  return Medidas(
+    tamanho: b.tamanho, raio: b.raio, manchete: b.manchete, fonteManchete: b.fonteManchete, centroManchete: b.centroManchete,
+    origemSvg: b.origemSvg, escalaSvg: b.escalaSvg, dias: b.dias, fonteDias: b.fonteDias,
+    linhas: [for (var i = 0; i < n; i++) 132 + i * vao],
+    nomeX: b.nomeX, fonteNome: 20, ajusteNome: b.ajusteNome, celulaX: b.celulaX, celula: Size(b.celula.width, vao - 6), vao: b.vao, icone: 28,
+    contadores: [for (var i = 0; i < n; i++) Rect.fromLTWH(552 + i * (largo + 8), 296, largo, 114)],
+    numero: 36, fonteNumero: 50, rotulo: 75, fonteRotulo: 17,
+    botao: b.botao, fonteBotao: b.fonteBotao, ajusteBotao: b.ajusteBotao, quebrarBotao: b.quebrarBotao, lugares: lugares,
+  );
+}
+
+Medidas _celularPara(int lugares) {
+  final n = lugares - 1, largo = (336 - 8 * (n - 1)) / n;
+  const b = medidasCelular;
+  final contadores = b.linhas.first + 40.0 * n + 8, botao = contadores + 86 + 12;
+  return Medidas(
+    tamanho: Size(360, botao + 45 + 12), raio: b.raio, manchete: b.manchete, fonteManchete: b.fonteManchete, centroManchete: b.centroManchete,
+    origemSvg: b.origemSvg, escalaSvg: b.escalaSvg, dias: b.dias, fonteDias: b.fonteDias,
+    linhas: [for (var i = 0; i < n; i++) b.linhas.first + 40 * i],
+    nomeX: b.nomeX, fonteNome: b.fonteNome, ajusteNome: b.ajusteNome, celulaX: b.celulaX, celula: b.celula, vao: b.vao, icone: b.icone,
+    contadores: [for (var i = 0; i < n; i++) Rect.fromLTWH(12 + i * (largo + 8), contadores, largo, 86)],
+    numero: 25.8, fonteNumero: 36, rotulo: 53.4, fonteRotulo: 13,
+    botao: Rect.fromLTWH(12, botao, 336, 45), fonteBotao: b.fonteBotao, ajusteBotao: b.ajusteBotao, lugares: lugares,
+  );
 }
 
 /// Celular: exatamente o HTML aprovado, com 360 de largura lógica. Os pequenos
@@ -80,12 +130,14 @@ const _corDegrau = [Color(0xFFFAC775), Color(0xFFB3B3B3), Color(0xFFD9A27C)];
 const _corTexto = [Color(0xFF412402), Color(0xFF2C2C2C), Color(0xFF412402)];
 const _vermelhoEscuro = Color(0xFF791F1F);
 const _branco = Color(0xFFFFFFFF);
+const _claro = Color(0xFFF1F1F1);
 
 /// O que mudou entre dois estados e precisa de animação.
 class Mudanca {
   Mudanca(this.antes, this.depois) {
     final mesmaSemana = antes.semana == depois.semana;
-    for (final p in ['leo', 'fran']) {
+    // Quem acabou de entrar no jogo não tem "antes".
+    for (final p in depois.jogam.where(antes.jogam.contains)) {
       if (depois.lugar(p).faltas > (mesmaSemana ? antes.lugar(p).faltas : 0)) {
         faltou.add(p);
       }
@@ -95,8 +147,8 @@ class Mudanca {
       if (velhoAntes && !velho) rejuvenesceu.add(p);
       if (treinos(depois) > (mesmaSemana ? treinos(antes) : 0)) treinou.add(p);
     }
-    trocou = List.generate(3, (i) => i)
-        .any((i) => antes.podio[i].id != depois.podio[i].id || antes.podio[i].colocacao != depois.podio[i].colocacao);
+    entrou = antes.podio.length != depois.podio.length;
+    trocou = !entrou && List.generate(depois.podio.length, (i) => i).any((i) => antes.podio[i].id != depois.podio[i].id || antes.podio[i].colocacao != depois.podio[i].colocacao);
   }
 
   final Estado antes, depois;
@@ -108,7 +160,10 @@ class Mudanca {
   final rejuvenesceu = <String>{};
   late final bool trocou;
 
-  bool get animar => trocou || faltou.isNotEmpty || treinou.isNotEmpty || envelheceu.isNotEmpty || rejuvenesceu.isNotEmpty;
+  /// Alguém entrou no jogo: o pódio tem outro desenho, então só aparece pronto.
+  late final bool entrou;
+
+  bool get animar => !entrou && (trocou || faltou.isNotEmpty || treinou.isNotEmpty || envelheceu.isNotEmpty || rejuvenesceu.isNotEmpty);
 }
 
 /// Momento (0 a 1) em que o X bate no avatar e o som toca.
@@ -118,7 +173,7 @@ double _fase(double t, double de, double ate) =>
     ((t - de) / (ate - de)).clamp(0.0, 1.0);
 
 class PintorPodio extends CustomPainter {
-  PintorPodio(this.estado, {this.medidas = medidasCelular, this.mudanca, this.t = 1, this.manchete, this.foco = false});
+  PintorPodio(this.estado, {Medidas medidas = medidasCelular, this.mudanca, this.t = 1, this.manchete, this.foco = false}) : medidas = medidasPara(medidas, estado);
 
   final Estado estado;
   final Medidas medidas;
@@ -166,6 +221,8 @@ class PintorPodio extends CustomPainter {
   // ---------------------------------------------------------------- pódio
 
   void _desenharPodio(Canvas canvas) {
+    final d = medidas;
+    if (d.lugares > 3) canvas.drawLine(const Offset(0, 295), const Offset(340, 295), Paint()..color = const Color(0xFF4A5060)..strokeWidth = 1.5);
     final m = _parado ? null : mudanca;
     final anda = Curves.easeInOutCubic.transform(_fase(t, 0.38, 0.88));
     final salto = _fase(t, 0.02, 0.36);
@@ -177,12 +234,12 @@ class PintorPodio extends CustomPainter {
           final a = m == null ? b : m.antes.lugar(p.id).posicao - 1;
           final cb = p.colocacao - 1;
           final ca = m == null ? cb : m.antes.lugar(p.id).colocacao - 1;
-          var topo = _topo[ca] + (_topo[cb] - _topo[ca]) * anda;
+          var topo = d.topo(ca) + (d.topo(cb) - d.topo(ca)) * anda;
           var pulo = 0.0;
           if (m != null && a == b && ca == cb) {
             // Sem trocar de lugar, o degrau cede e volta à altura aprovada.
             final onda = math.sin(math.pi * anda);
-            if (m.faltou.contains(p.id)) topo += 16 * onda;
+            if (m.faltou.contains(p.id) && cb < 3) topo += 16 * onda;
             if (p.id == 'sofa' && m.faltou.isNotEmpty) topo -= 12 * onda;
           }
           if (m != null && m.treinou.contains(p.id)) {
@@ -204,7 +261,7 @@ class PintorPodio extends CustomPainter {
           }
           return _Ator(
             p.id, a, b, ca, cb, anda,
-            _centro[a] + (_centro[b] - _centro[a]) * anda,
+            d.centro(a) + (d.centro(b) - d.centro(a)) * anda,
             topo, pulo, tremor,
           );
         }(),
@@ -213,14 +270,19 @@ class PintorPodio extends CustomPainter {
     for (final p in estado.podio) {
       _degrau(canvas, atores[p.id]!);
     }
-    for (final id in ['fran', 'sofa', 'leo']) {
+    // Leo na frente, como no desenho aprovado.
+    for (final id in [...estado.jogam.skip(1), 'sofa', estado.jogam.first]) {
       final a = atores[id]!;
       canvas.save();
       if (id == 'sofa') {
-        canvas.translate(a.cx - 62, a.topo - 200);
+        canvas.translate(a.cx, a.topo);
+        canvas.scale(d.escalaSofa);
+        canvas.translate(-62, -200);
         desenharSofa(canvas);
       } else {
-        canvas.translate(a.cx - 42 + a.tremor, a.topo - 86 + a.pulo);
+        canvas.translate(a.cx + a.tremor, a.topo - 2 + a.pulo);
+        canvas.scale(d.escalaPessoa);
+        canvas.translate(-42, -84);
         desenharPessoa(canvas, id, humor(_textos.lugar(id).faltas));
         // O avatar troca em t = 0,5, no momento em que a fumaça cobre tudo.
         if (m != null && (m.envelheceu.contains(id) || m.rejuvenesceu.contains(id))) {
@@ -234,7 +296,7 @@ class PintorPodio extends CustomPainter {
     Offset coroa(String id) {
       final a = atores[id]!;
       // O Sofá é mais baixo que os avatares; a coroa desce para encostar nele.
-      return Offset(a.cx - 170, a.topo - 150 + a.pulo + (id == 'sofa' ? 32 : 0));
+      return Offset(a.cx, a.topo + a.pulo + (id == 'sofa' ? 86 * d.escalaPessoa - 54 * d.escalaSofa : 0));
     }
 
     // Uma coroa para cada primeiro lugar. No caminho, ela se divide ou se junta.
@@ -244,28 +306,33 @@ class PintorPodio extends CustomPainter {
       final onde = Offset.lerp(coroa(de[math.min(i, de.length - 1)]), coroa(para[math.min(i, para.length - 1)]), anda)!;
       canvas.save();
       canvas.translate(onde.dx, onde.dy);
+      canvas.scale(d.escalaPessoa);
+      canvas.translate(-170, -150);
       desenharCoroa(canvas);
       canvas.restore();
     }
 
-    for (final id in ['leo', 'fran']) {
+    for (final id in estado.jogam) {
       _faltas(canvas, atores[id]!, m);
     }
   }
 
   void _degrau(Canvas canvas, _Ator a) {
     Color cor(Estado e, int pos) =>
-        a.id != 'sofa' && e.lugar(a.id).faltas >= 3 ? _vermelhoEscuro : _corDegrau[pos];
+        a.id != 'sofa' && e.lugar(a.id).faltas >= 3 ? _vermelhoEscuro : _corDegrau[math.min(pos, 2)];
     final antes = mudanca?.antes ?? estado;
     final fundo = Color.lerp(cor(_parado ? estado : antes, a.corDe), cor(estado, a.corPara), a.anda)!;
-    canvas.drawRRect(
-      RRect.fromLTRBR(a.cx - 50, a.topo, a.cx + 50, 295, const Radius.circular(4)),
-      Paint()..color = fundo,
-    );
+    // Quem está no chão não tem degrau; na troca, ele cresce ou encolhe até lá.
+    final meio = medidas.meioDegrau;
+    double altura(int colocacao) => colocacao > 2 ? 295 : _topo[colocacao];
+    final topo = a.corDe > 2 || a.corPara > 2 ? altura(a.corDe) + (altura(a.corPara) - altura(a.corDe)) * a.anda : a.topo;
+    if (topo < 295) {
+      canvas.drawRRect(RRect.fromLTRBR(a.cx - meio, topo, a.cx + meio, 295, const Radius.circular(4)), Paint()..color = fundo);
+    }
     final e = _textos;
     final p = e.lugar(a.id);
     final pos = p.colocacao - 1;
-    final tinta = cor(e, pos) == _vermelhoEscuro ? _branco : _corTexto[pos];
+    final tinta = pos > 2 ? _claro : cor(e, pos) == _vermelhoEscuro ? _branco : _corTexto[pos];
     final dy = a.topo;
     final pts = '${p.pontos} pts';
     switch (pos) {
@@ -277,14 +344,30 @@ class PintorPodio extends CustomPainter {
         _linhaBase(canvas, '2º', a.cx, dy + 30, 24, tinta);
         _linhaBase(canvas, p.nome, a.cx, dy + 54, 18, tinta);
         _linhaBase(canvas, pts, a.cx, dy + 76, 14, tinta, peso: FontWeight.w400);
+      case > 2:
+        _linhaBase(canvas, '${pos + 1}º ${p.nome}', a.cx, dy + 21, 16, tinta, max: meio * 2);
+        _linhaBase(canvas, pts, a.cx, dy + 38, 13, tinta, peso: FontWeight.w400);
       default:
-        _linhaBase(canvas, '3º ${p.nome}', a.cx, dy + 28, 18, tinta);
+        _linhaBase(canvas, '3º ${p.nome}', a.cx, dy + 28, 18, tinta, max: medidas.lugares == 3 ? double.infinity : meio * 2 - 8);
         _linhaBase(canvas, pts, a.cx, dy + 51, 14, tinta, peso: FontWeight.w400);
     }
   }
 
-  /// Lugar de cada X em relação ao centro e ao topo do degrau.
-  static Offset _lugarX(int posicao, int i, int total, Estado e) {
+  /// Lugar de cada X em relação ao centro e ao topo do degrau, e o tamanho.
+  (Offset, double) _lugarX(String id, int i, int total, Estado e) {
+    final p = e.lugar(id), s = medidas.escalaPessoa / .94;
+    if (medidas.lugares == 3) return (_lugarXde3(p.posicao - 1, i, total, e), 1);
+    // Com 4 lugares cada um fica na sua coluna, para não encostar no vizinho.
+    if (p.colocacao == 1) {
+      // Dos dois lados da coroa, de cima para baixo.
+      final passo = total > 4 ? 16.0 : 20.0;
+      return (Offset(i.isEven ? 32.5 : -32.5, -106 + passo * (i ~/ 2)) * s, (total > 4 ? .6 : .72) * s);
+    }
+    final linha = i ~/ 3, naLinha = math.min(3, total - linha * 3);
+    return (Offset((i % 3 - (naLinha - 1) / 2) * 26, -96 - 22.0 * linha) * s, .8 * s);
+  }
+
+  static Offset _lugarXde3(int posicao, int i, int total, Estado e) {
     if (e.podio[1].colocacao == 1 && posicao < 2) {
       // Dois primeiros lado a lado: os X ficam para fora, longe da outra coroa.
       return Offset(posicao == 0 ? 43 : -43, -103 + 27.0 * i);
@@ -302,15 +385,16 @@ class PintorPodio extends CustomPainter {
     final total = estado.lugar(a.id).faltas;
     final antigas = m == null ? total : (m.faltou.contains(a.id) ? _antes(m, a.id) : total);
     for (var i = 0; i < total; i++) {
-      final onde = Offset.lerp(
-        _lugarX(a.de, i, total, m?.antes ?? estado), _lugarX(a.para, i, total, estado), a.anda)!;
-      var dy = 0.0, opacidade = 1.0, escala = 1.0;
+      final (de, tamanhoDe) = _lugarX(a.id, i, total, m?.antes ?? estado);
+      final (para, tamanho) = _lugarX(a.id, i, total, estado);
+      final onde = Offset.lerp(de, para, a.anda)!;
+      var dy = 0.0, opacidade = 1.0, escala = tamanhoDe + (tamanho - tamanhoDe) * a.anda;
       if (i >= antigas) {
         final u = _fase(t, 0, instanteImpacto);
         final volta = _fase(t, instanteImpacto, 0.34);
         dy = -110 * (1 - u * u) - 10 * math.sin(math.pi * volta) * (1 - volta);
         opacidade = _fase(t, 0, 0.06);
-        escala = 1 + 0.5 * (1 - u);
+        escala *= 1 + 0.5 * (1 - u);
       }
       canvas.save();
       canvas.translate(a.cx + onde.dx, a.topo + onde.dy + dy);
@@ -333,9 +417,9 @@ class PintorPodio extends CustomPainter {
     for (var i = 0; i < 7; i++) {
       escrever(canvas, _semana[i], Offset(x(i) + m.celula.width / 2, m.dias), m.fonteDias, const Color(0xFFD1D1D1), peso: FontWeight.w400);
     }
-    for (final (n, id) in ['leo', 'fran'].indexed) {
+    for (final (n, id) in e.jogam.indexed) {
       final y = m.linhas[n];
-      escrever(canvas, nomes[id]!, Offset(m.nomeX, y + m.celula.height / 2 + m.ajusteNome), m.fonteNome, const Color(0xFFF1F1F1), esquerda: true);
+      escrever(canvas, nomes[id]!, Offset(m.nomeX, y + m.celula.height / 2 + m.ajusteNome), m.fonteNome, _claro, esquerda: true, max: m.celulaX - m.nomeX - 4);
       final dias = e.dias(id);
       for (var i = 0; i < 7; i++) {
         final r = Offset(x(i), y) & m.celula;
@@ -352,15 +436,17 @@ class PintorPodio extends CustomPainter {
   }
 
   void _desenharMes(Canvas canvas, Estado e) {
-    final n = {for (final p in ['leo', 'fran']) p: e.faltasNoMes(p)};
-    for (final (i, (id, rotulo)) in [('leo', 'faltas do Leo no mês'), ('fran', 'faltas da Fran no mês')].indexed) {
-      final pior = n[id]! > n[id == 'leo' ? 'fran' : 'leo']!;
-      final r = medidas.contadores[i];
-      final cor = pior ? const Color(0xFFFCEBEB) : const Color(0xFFF1F1F1);
-      pintarCaixa(canvas, r, pior ? _vermelhoEscuro : const Color(0xFF343844), medidas.raio);
-      escrever(canvas, '${n[id]}', Offset(r.center.dx, r.top + medidas.numero), medidas.fonteNumero, cor);
-      final t = n[id] == 1 ? rotulo.replaceFirst('faltas', 'falta') : rotulo;
-      escrever(canvas, t, Offset(r.center.dx, r.top + medidas.rotulo), medidas.fonteRotulo, cor, peso: FontWeight.w400, max: r.width - 8);
+    final n = {for (final p in e.jogam) p: e.faltasNoMes(p)};
+    for (final (i, id) in e.jogam.indexed) {
+      final r = medidas.contadores[i], x = r.center.dx, cor = piorDoMes(n, id) ? const Color(0xFFFCEBEB) : _claro;
+      pintarCaixa(canvas, r, piorDoMes(n, id) ? _vermelhoEscuro : const Color(0xFF343844), medidas.raio);
+      escrever(canvas, '${n[id]}', Offset(x, r.top + medidas.numero), medidas.fonteNumero, cor);
+      final t = '${n[id] == 1 ? 'falta' : 'faltas'} d${artigo(id)} ${nomes[id]}';
+      // Com três contadores o texto não cabe em uma linha.
+      final linhas = n.length > 2 ? [t, 'no mês'] : ['$t no mês'];
+      for (final (l, texto) in linhas.indexed) {
+        escrever(canvas, texto, Offset(x, r.top + medidas.rotulo + l * medidas.fonteRotulo * 1.25), medidas.fonteRotulo, cor, peso: FontWeight.w400, max: r.width - 8);
+      }
     }
   }
 
@@ -371,7 +457,7 @@ class PintorPodio extends CustomPainter {
     var linhas = e.botao.split('\n');
     if (linhas.length == 1 && medir(linhas.first, fonte, FontWeight.w500, cor).width > medidas.quebrarBotao) {
       // Texto comprido: duas linhas dentro da mesma caixa.
-      final corte = linhas.first.indexOf(' ou ');
+      final corte = _corte(linhas.first);
       if (corte > 0) {
         linhas = [linhas.first.substring(0, corte), linhas.first.substring(corte + 1)];
       }
@@ -392,6 +478,14 @@ class PintorPodio extends CustomPainter {
           ..strokeWidth = 3,
       );
     }
+  }
+
+  /// Onde quebrar: antes do "ou" da prenda, no fim de uma frase ou no meio.
+  static int _corte(String t) {
+    if (t.indexOf(' ou ') case final i when i > 0) return i;
+    if (t.indexOf('. ') case final i when i > 0) return i + 1;
+    final meio = t.length ~/ 2, antes = t.lastIndexOf(' ', meio), depois = t.indexOf(' ', meio);
+    return depois < 0 || meio - antes < depois - meio ? antes : depois;
   }
 
   // --------------------------------------------------------------- textos
@@ -433,16 +527,26 @@ class PintorPodio extends CustomPainter {
   /// Texto do SVG: centralizado em x, com y na linha de base.
   static void _linhaBase(
     Canvas c, String texto, double x, double y, double tamanho, Color cor, {
-    FontWeight peso = FontWeight.w500,
+    FontWeight peso = FontWeight.w500, double max = double.infinity,
   }) {
     final p = medir(texto, tamanho, peso, cor);
-    p.paint(c, Offset(x - p.width / 2, y - p.computeDistanceToActualBaseline(TextBaseline.alphabetic)));
+    c.save();
+    c.translate(x, y);
+    c.scale(math.min(1.0, max / p.width));
+    p.paint(c, Offset(-p.width / 2, -p.computeDistanceToActualBaseline(TextBaseline.alphabetic)));
+    c.restore();
     p.dispose();
   }
 
   @override
   bool shouldRepaint(PintorPodio o) =>
       o.estado != estado || o.t != t || o.mudanca != mudanca || o.manchete != manchete || o.foco != foco || o.medidas != medidas;
+}
+
+/// Quem tem mais faltas no mês. Ninguém fica marcado se estiverem todos iguais.
+bool piorDoMes(Map<String, int> faltas, String id) {
+  final n = faltas.values;
+  return n.isNotEmpty && faltas[id] == n.reduce(math.max) && n.any((x) => x < faltas[id]!);
 }
 
 class _Ator {

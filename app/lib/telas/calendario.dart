@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -28,7 +29,7 @@ class BotaoCalendario extends StatelessWidget {
 
 void abrirCalendario(BuildContext context) => abrir<void>(context, const CalendarioTela());
 
-/// O mês dos dois. No celular troca de mês arrastando ou pelas setas do topo;
+/// O mês de todos. No celular troca de mês arrastando ou pelas setas do topo;
 /// na TV, tudo pelas setas do controle.
 class CalendarioTela extends StatefulWidget {
   const CalendarioTela({super.key});
@@ -116,17 +117,19 @@ class _CalendarioTelaState extends State<CalendarioTela> {
   void _abrirDia(String mes, int dia) {
     final dados = _c.calendario(mes);
     if (dados == null) return;
-    showDialog<void>(context: context, builder: (_) => EsperaLonga(child: _Quadro(dados.dias[dia - 1], hoje: _c.demo ? hojeDemo : _c.hoje, tv: _c.tv)));
+    showDialog<void>(context: context, builder: (_) => EsperaLonga(child: _Quadro(dados.dias[dia - 1], dados.jogam, hoje: _c.demo ? hojeDemo : _c.hoje, tv: _c.tv)));
   }
 
+  static List<String> _jogam(Controle c, String mes) => c.calendario(mes)?.jogam ?? c.estado?.jogam ?? pessoas;
+
   Widget _desenho(Controle c, String mes, double largura) {
-    final m = MedidasCalendario(mes);
-    final escala = largura / MedidasCalendario.largura;
     final dados = c.calendario(mes);
+    final jogam = _jogam(c, mes), m = MedidasCalendario(mes, quantos: jogam.length);
+    final escala = largura / MedidasCalendario.largura;
     String resumo(String p) => '${nomes[p]}: ${dados!.faltas(p)} faltas, ${dados.treinos(p)} treinos, ${dados.estrelas(p)} estrelas';
     return Semantics(
       container: true,
-      label: '${nomeDoMes(mes)}. ${dados == null ? '' : '${resumo('leo')}. ${resumo('fran')}.'}',
+      label: '${nomeDoMes(mes)}. ${dados == null ? '' : '${dados.jogam.map(resumo).join('. ')}.'}',
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapUp: c.tv ? null : (d) {
@@ -140,8 +143,8 @@ class _CalendarioTelaState extends State<CalendarioTela> {
         },
         child: Stack(alignment: Alignment.center, children: [
           c.tv
-              ? CustomPaint(size: Size.infinite, painter: PintorCalendarioTv(mes, dados, foco: _foco))
-              : CustomPaint(size: m.tamanho * escala, painter: PintorCalendario(mes, dados)),
+              ? CustomPaint(size: Size.infinite, painter: PintorCalendarioTv(mes, dados, foco: _foco, jogam: jogam))
+              : CustomPaint(size: m.tamanho * escala, painter: PintorCalendario(mes, dados, jogam: jogam)),
           if (dados == null)
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
@@ -193,12 +196,11 @@ class _CalendarioTelaState extends State<CalendarioTela> {
           // Preso em cima, para as setas não mudarem de lugar de um mês para o outro.
           itemBuilder: (context, i) => Align(
             alignment: Alignment.topCenter,
-            child: SingleChildScrollView(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: LayoutBuilder(builder: (context, l) => _desenho(c, somarMes(_ultimo, -i), l.maxWidth)),
-              ),
-            ),
+            child: LayoutBuilder(builder: (context, l) {
+              // Encolhe o que for preciso para o mês caber sem rolar.
+              final mes = somarMes(_ultimo, -i), m = MedidasCalendario(mes, quantos: _jogam(c, mes).length).tamanho;
+              return _desenho(c, mes, [l.maxWidth, 560.0, l.maxHeight * m.width / m.height].reduce(math.min));
+            }),
           ),
         ),
       ),
@@ -208,9 +210,10 @@ class _CalendarioTelaState extends State<CalendarioTela> {
 
 /// O que cada um fez no dia, e o desafio, se houver.
 class _Quadro extends StatelessWidget {
-  const _Quadro(this.dia, {required this.hoje, required this.tv});
+  const _Quadro(this.dia, this.jogam, {required this.hoje, required this.tv});
 
   final Map<String, dynamic> dia;
+  final List<String> jogam;
   final String hoje;
   final bool tv;
 
@@ -239,15 +242,16 @@ class _Quadro extends StatelessWidget {
           padding: const EdgeInsets.all(20),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Texto('${_dias[DateTime.parse(data).weekday - 1]}, $d/$m/$a', tamanho: fonte + 2, cor: claro),
+            if (dia['feriado'] case final String nome) Texto(nome, tamanho: fonte, cor: amarelo),
             vao,
-            for (final p in ['leo', 'fran'])
+            for (final p in jogam)
               Builder(builder: (context) {
                 final s = dia[p] as String;
                 return Container(
                   margin: const EdgeInsets.only(bottom: 8),
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: switch (s) { 'falta' => const Color(0xFFE24B4A), 'bonus' => const Color(0xFF633806), 'treino' => p == 'leo' ? verde : const Color(0xFF712B13), _ => cinza },
+                    color: switch (s) { 'falta' => const Color(0xFFE24B4A), 'bonus' => const Color(0xFF633806), 'treino' => participante(p).treino.$1, _ => cinza },
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Row(children: [
@@ -257,9 +261,9 @@ class _Quadro extends StatelessWidget {
                   ]),
                 );
               }),
-            for (final x in (dia['desafios'] as List).cast<Map<String, dynamic>>())
+            for (final x in desafiosLigados ? (dia['desafios'] as List).cast<Map<String, dynamic>>() : const <Map<String, dynamic>>[])
               Texto(
-                'Desafio para ${x['desafiado'] == 'leo' ? 'o Leo' : 'a Fran'}: ${x['desafio']} ou ${x['prenda']}. '
+                'Desafio para ${artigo(x['desafiado'] as String)} ${nomes[x['desafiado']]}: ${x['desafio']} ou ${x['prenda']}. '
                 '${switch (x['situacao']) { 'cumprido' => 'Cumprido!', 'vencido' => 'Não cumpriu.', _ => 'Está valendo.' }}',
                 tamanho: fonte - 2, cor: amarelo,
               ),

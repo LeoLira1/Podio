@@ -43,7 +43,7 @@ class NativoFalso extends Nativo {
 class ApiFalsa {
   bool online = true;
   bool chaveValida = true;
-  Estado estado = estadoDemoAntes();
+  Estado estado = estadoDemoAntes(CasoDemo.leo, false);
   final dias = <String, String?>{};
 
   /// Montanha de hoje: o treino do Leo de sexta, dia 12, ainda não chegou.
@@ -94,7 +94,7 @@ Map<String, dynamic> escaladaFalsa({bool sexta = true}) {
       () {
         final data = '2027-03-${'$d'.padLeft(2, '0')}';
         String fez(String p) {
-          final s = fimDeSemana(data) ? 'folga' : d > 13 ? 'futuro' : p == 'fran' && d == 4 ? 'falta' : p == 'fran' && d == 9 ? 'viagem' : p == 'leo' && d == 12 && !sexta ? 'viagem' : 'treino';
+          final s = DateTime.parse(data).weekday > 5 ? 'folga' : d > 13 ? 'futuro' : p == 'fran' && d == 4 ? 'falta' : p == 'fran' && d == 9 ? 'viagem' : p == 'leo' && d == 12 && !sexta ? 'futuro' : 'treino';
           if (s == 'treino') onde[p] = onde[p]! + 1;
           if (s == 'falta') onde['sofa'] = onde['sofa']! + 1;
           return s;
@@ -326,8 +326,12 @@ void main() {
   });
 
   test('estado e mês salvos por uma versão antiga continuam abrindo', () {
-    final e = estadoDemo();
+    final j = jsonDecode(jsonEncode(estadoDemo(CasoDemo.leo, false).json)) as Map<String, dynamic>..remove('pessoas')..remove('feriados');
+    final e = Estado(j);
     expect(e.podio.map((p) => p.colocacao), [1, 2, 3]);
+    expect(e.jogam, ['leo', 'fran']);
+    expect((e.descanso('2027-03-13'), e.descanso('2027-03-15'), e.feriado('2027-03-15')), (true, false, null));
+    expect(vencedores('empate'), ['leo', 'fran']);
     expect(Calendario({...mesFalso('2027-02')}).estrelas('leo'), 0);
   });
 
@@ -345,7 +349,7 @@ void main() {
     }
     expect(nativo.sons, 1);
     expect(pintorDaTela(t).mudanca, isNull);
-    expect(pintorDaTela(t).estado.podio.map((p) => p.id), ['fran', 'sofa', 'leo']);
+    expect(pintorDaTela(t).estado.podio.map((p) => p.id), ['fran', 'sofa', 'leo', 'flavio']);
     await foto(t, 'cel_podio');
     await c.marcar('leo', 'treino');
     expect(api.pedidos.length, antes);
@@ -367,9 +371,9 @@ void main() {
     await foto(t, 'tv_confirma');
     await tecla(t, LogicalKeyboardKey.select);
     expect(find.byType(QuemTela), findsNothing);
-    await tecla(t, LogicalKeyboardKey.select); // botão amarelo
-    expect(find.byType(DesafioTela), findsOneWidget);
-    await foto(t, 'tv_desafio');
+    await tecla(t, LogicalKeyboardKey.select); // com os desafios escondidos, OK também abre
+    expect(find.byType(DesafioTela), findsNothing);
+    expect(find.byType(QuemTela), findsOneWidget);
     await fechar(t);
   });
 
@@ -385,7 +389,9 @@ void main() {
     final m = Mudanca(depois, Estado(j));
     expect(m.rejuvenesceu, {'leo'});
     expect((m.faltou.isEmpty, m.animar), (true, true));
-    expect(Mudanca(estadoDemoAntes(CasoDemo.dois), estadoDemo(CasoDemo.dois)).envelheceu, {'leo', 'fran'});
+    expect(Mudanca(estadoDemoAntes(CasoDemo.dois), estadoDemo(CasoDemo.dois)).envelheceu, {'leo', 'fran', 'flavio'});
+    // Quando o Flávio entra, o pódio muda de tamanho: sem animação.
+    expect(Mudanca(estadoDemoAntes(CasoDemo.leo, false), estadoDemo()).animar, false);
   });
 
   test('calendário: tamanho dos meses, 6 semanas e virada de ano', () {
@@ -493,12 +499,12 @@ void main() {
     await t.tap(find.text('Ver demonstração'));
     await t.pumpAndSettle();
     await foto(t, 'tv_demo');
-    await t.tap(find.text('Os dois com 3 faltas'));
+    await t.tap(find.text('Todos com 3 faltas'));
     for (var i = 0; i < 7; i++) {
       await t.pump(const Duration(seconds: 1));
     }
     await foto(t, 'tv_velhinhos');
-    expect(['leo', 'fran'].every(pintorDaTela(t).estado.velhinho), true);
+    expect(['leo', 'fran', 'flavio'].every(pintorDaTela(t).estado.velhinho), true);
     await tecla(t, LogicalKeyboardKey.arrowRight);
     await foto(t, 'tv_calendario_demo');
     expect(calendarioDaTv(t).mes, mesDemo);
@@ -523,7 +529,9 @@ void main() {
     await tecla(t, LogicalKeyboardKey.arrowRight);
     await tecla(t, LogicalKeyboardKey.select);
     expect(find.text('Configurações'), findsWidgets);
-    expect(find.text('Lista de prendas'), findsOneWidget);
+    expect(find.text('Lista de prendas'), findsNothing);
+    expect(find.text('Lista de desafios'), findsNothing);
+    expect(find.textContaining('Abrir a Escalada sozinha'), findsOneWidget);
     await foto(t, 'tv_config');
     await fechar(t);
   });
@@ -545,7 +553,7 @@ void main() {
     final (c, api, nativo) = await preparar(quem: 'tv', tv: true);
     await montar(t, c, tv: true);
     expect(pintorDaTela(t).mudanca, isNull);
-    api.estado = estadoDemo();
+    api.estado = estadoDemo(CasoDemo.leo, false);
     await t.pump(const Duration(seconds: 15));
     await t.pump(const Duration(milliseconds: 50));
     await t.pump(const Duration(milliseconds: 50));
@@ -588,7 +596,7 @@ void main() {
 
       const tv = Size(960, 540);
       Estado empate(int colocacao, int faltas) {
-        final j = jsonDecode(jsonEncode(estadoDemo(CasoDemo.empate).json)) as Map<String, dynamic>;
+        final j = jsonDecode(jsonEncode(estadoDemo(CasoDemo.empate, false).json)) as Map<String, dynamic>;
         final ordem = colocacao == 1 ? ['leo', 'fran', 'sofa'] : ['sofa', 'leo', 'fran'];
         j['podio'] = [
           for (final (i, id) in ordem.indexed)
@@ -608,6 +616,7 @@ void main() {
         (j['dias'] as List)[2]['leo'] = i == 0 ? 'preguica' : 'bonus';
         quadro(6 + i, () => PintorCalendarioTv(mes, Calendario(j), foco: i == 0 ? 0 : 31).paint(tela, tv));
       }
+      quadro(5, () => PintorPodio(estadoDemo(CasoDemo.empate, false), medidas: medidasTv).paint(tela, tv));
       quadro(8, () => PintorCalendarioTv('2027-05', null, foco: 1).paint(tela, tv));
       await salvar(await g.endRecording().toImage(2900, 1640), 'empate_e_calendario');
     });
@@ -615,7 +624,7 @@ void main() {
 
   testWidgets('estados do pódio para conferir no olho', (t) async {
     Estado variar(void Function(Map<String, dynamic>) f) {
-      final j = jsonDecode(jsonEncode(estadoDemo().json)) as Map<String, dynamic>;
+      final j = jsonDecode(jsonEncode(estadoDemo(CasoDemo.leo, false).json)) as Map<String, dynamic>;
       f(j);
       return Estado(j);
     }
@@ -643,7 +652,7 @@ void main() {
       // Quadros da troca de avatar, ida e volta, e um mês de 6 semanas.
       final g = ui.PictureRecorder();
       final tela = Canvas(g)..drawColor(const Color(0xFF14161C), BlendMode.src);
-      final (antes, depois) = (estadoDemoAntes(CasoDemo.fran), estadoDemo(CasoDemo.fran));
+      final (antes, depois) = (estadoDemoAntes(CasoDemo.fran, false), estadoDemo(CasoDemo.fran, false));
       for (final (i, passo) in [0.3, 0.42, 0.5, 0.58, 1.0].indexed) {
         for (final (l, m) in [Mudanca(antes, depois), Mudanca(depois, antes)].indexed) {
           tela.save();
@@ -677,18 +686,18 @@ void main() {
     setUpAll(Cenario.unico.preparar);
 
     test('filme: anda dia a dia até a posição da API e nunca desce', () {
-      for (final caso in ['exemplo', 'virada', 'fran', 'leo', 'dois', 'sofa']) {
+      for (final caso in ['exemplo', 'virada', 'fran', 'leo', 'flavio', 'tres', 'sofa']) {
         final (_, e) = escaladaDemo(caso);
         final cenas = filmeDoMes(e);
         for (var i = 1; i < cenas.length; i++) {
           expect(cenas[i].de, cenas[i - 1].para, reason: '$caso, cena $i');
-          for (final id in todos) {
+          for (final id in [...pessoas, 'sofa']) {
             expect(cenas[i].para[id]! >= cenas[i].de[id]!, true);
           }
         }
         expect(cenas.last.para, e.degraus, reason: caso);
         expect(cenas.where((c) => c.fogos).length, e.vencedor == null ? 0 : 1);
-        expect(cenas.expand((c) => c.estrelas).length, e.estrelas('leo') + e.estrelas('fran'));
+        expect(cenas.expand((c) => c.estrelas).length, e.jogam.map(e.estrelas).reduce((a, b) => a + b));
       }
     });
 
@@ -697,7 +706,8 @@ void main() {
       final virada = de('virada');
       expect(virada.map((c) => c.fala).nonNulls, [('fran', 'Tchau, Leo!')]);
       expect(virada.last.para, escaladaDemo('virada').$2.degraus);
-      expect(de('sofa').first.faltou, ['leo', 'fran']);
+      expect(de('sofa').first.faltou, ['leo']);
+      expect(de('tres').last.vitoria, isNull);
       final (antes, _) = escaladaDemo('fran');
       expect(novidades(antes, antes), isEmpty);
       // Um dia corrigido para menos também leva à posição da API.
@@ -706,13 +716,26 @@ void main() {
       expect(volta.last.manchete, frases['corrigido']!.first);
     });
 
-    test('balões do desafio e da resposta', () {
-      final falas = filmeDoMes(escaladaDemo('virada').$2).map((c) => c.fala).nonNulls.toList();
-      expect(falas, containsAllInOrder([('leo', 'Duvido treinar amanhã!'), ('fran', 'Deixa comigo!'), ('fran', 'Tchau, Leo!')]));
+    test('balões do desafio só aparecem com os desafios ligados', () {
+      final j = jsonDecode(jsonEncode(escaladaDemo('virada').$2.json)) as Map<String, dynamic>;
+      (j['dias'] as List)[24]['desafios'] = [{'desafiante': 'leo', 'desafiado': 'fran', 'desafio': 'treinar amanhã'}];
+      List<(String, String)> falas() => filmeDoMes(Escalada(j)).map((c) => c.fala).nonNulls.toList();
+      expect(falas().where((f) => f.$2.startsWith('Duvido')), isEmpty);
+      desafiosLigados = true;
+      addTearDown(() => desafiosLigados = false);
+      expect(falas(), containsAllInOrder([('leo', 'Duvido treinar amanhã!'), ('fran', 'Deixa comigo!')]));
     });
 
     testWidgets('manchetes: mais de 20, em uma linha, sem falar de peso ou corpo', (t) async {
-      final todas = {for (final tipo in frases.keys) for (var i = 0; i < frases[tipo]!.length; i++) for (final id in ['leo', 'fran']) frase(tipo, i, id: id, quanto: 12)};
+      const grupo = ['faltaram', 'estrelas'];
+      final todas = {
+        for (final tipo in frases.keys)
+          for (var i = 0; i < frases[tipo]!.length; i++) ...[
+            if (!grupo.contains(tipo)) for (final id in pessoas) frase(tipo, i, id: id, quanto: 12),
+            if (grupo.contains(tipo)) for (final (ids, n) in [(['leo', 'fran'], 2), (['leo', 'fran'], 3), (['fran', 'flavio'], 3), (pessoas, 3)]) fraseDeGrupo(tipo, i, ids, n, quanto: ids.length),
+          ],
+      };
+      expect(todas, containsAll(['Os três faltaram! O sofá sobe 3!', 'Fran e Flávio ganharam estrela!', 'Cadê o Flávio? O sofá não parou!', 'Os dois faltaram! O sofá sobe 2!']));
       expect(frases.values.expand((l) => l).length, greaterThanOrEqualTo(20));
       for (final f in todas) {
         expect(f, isNot(matches(RegExp(r'peso|gord|magr|barrig|quilo|kg|corpo|[{}]', caseSensitive: false))));
@@ -758,7 +781,7 @@ void main() {
     Future<(Controle, ApiFalsa)> treinoNaTv(WidgetTester t) async {
       final (c, api, _) = await preparar(quem: 'tv', tv: true);
       await montar(t, c, tv: true);
-      api.estado = estadoDemo();
+      api.estado = estadoDemo(CasoDemo.leo, false);
       api.escalada = escaladaFalsa();
       await t.pump(const Duration(seconds: 15));
       await t.pump(const Duration(milliseconds: 100));
@@ -786,7 +809,7 @@ void main() {
       await montar(t, c, tv: true);
       await tecla(t, LogicalKeyboardKey.arrowDown);
       api.escalada = escaladaFalsa();
-      api.estado = estadoDemo();
+      api.estado = estadoDemo(CasoDemo.leo, false);
       for (var i = 0; i < 4; i++) {
         await t.pump(const Duration(seconds: 5));
         await tecla(t, LogicalKeyboardKey.arrowRight);
@@ -800,7 +823,7 @@ void main() {
       final (c, api, _) = await preparar(quem: 'tv', tv: true, salvo: {'escalada_sozinha': false});
       await montar(t, c, tv: true);
       api.escalada = escaladaFalsa();
-      api.estado = estadoDemo();
+      api.estado = estadoDemo(CasoDemo.leo, false);
       await correr(t, 24);
       expect(find.byType(EscaladaTela), findsNothing);
       await fechar(t);
@@ -811,7 +834,7 @@ void main() {
       await montar(t, c, tv: true);
       await tecla(t, LogicalKeyboardKey.arrowLeft);
       api.escalada = escaladaFalsa();
-      api.estado = estadoDemo();
+      api.estado = estadoDemo(CasoDemo.leo, false);
       await correr(t, 15);
       final motor = montanhaDaTela(t).motor;
       expect((motor.cena.de['leo'], motor.cena.para['leo'], motor.cena.foco), (9, 10, 'leo'));
@@ -905,19 +928,20 @@ void main() {
           return m;
         }
 
-        for (final caso in ['fran', 'leo', 'dois', 'sofa']) {
+        for (final caso in ['tres', 'leo', 'flavio', 'sofa']) {
           final (_, e) = escaladaDemo(caso);
           quadro(ate(filmeDoMes(e), (c) => c.fogos, 5, e));
         }
         final (antes, v) = escaladaDemo('virada');
         quadro(ate(novidades(antes, v), (c) => c.fala != null, 1.2, v));
-        quadro(ate(filmeDoMes(v), (c) => c.fala?.$2 == 'Deixa comigo!', 1.2, v));
-        // Os dois velhinhos, parados e andando.
-        quadro(MotorEscalada()..posicao([Cena(dura: 9, de: const {'leo': 5, 'fran': 6, 'sofa': 8}, para: const {'leo': 5, 'fran': 6, 'sofa': 8}, manchete: 'O sofá está na frente dos dois!', cor: CorManchete.vermelha, dia: 'Sem. 2 · qui', ceu: .4, zoom: 3, velhos: const {'leo', 'fran'})], estrelas: const {}));
+        // Os três e o Sofá no mesmo degrau, na montanha e no topo.
+        quadro(MotorEscalada()..posicao([aoVivo(Escalada({...v.json, 'degraus': const {'leo': 7, 'fran': 7, 'flavio': 7, 'sofa': 7}}))], estrelas: const {}));
+        // Os velhinhos, parados e andando.
+        quadro(MotorEscalada()..posicao([Cena(dura: 9, de: const {'leo': 5, 'fran': 6, 'flavio': 7, 'sofa': 8}, para: const {'leo': 5, 'fran': 6, 'flavio': 7, 'sofa': 8}, manchete: 'O sofá está na frente dos três!', cor: CorManchete.vermelha, dia: 'Sem. 2 · qui', ceu: .4, zoom: 3, velhos: const {'leo', 'fran', 'flavio'})], estrelas: const {}));
         final (_, x) = escaladaDemo('exemplo');
-        quadro(ate([Cena(dura: 2, de: const {'leo': 9, 'fran': 10, 'sofa': 8}, para: const {'leo': 10, 'fran': 11, 'sofa': 8}, manchete: 'Treino feito!', cor: CorManchete.verde, dia: 'Sem. 3 · qui', ceu: .6, zoom: 3, velhos: const {'leo', 'fran'})], (_) => true, 1, x));
+        quadro(ate([Cena(dura: 2, de: const {'leo': 9, 'fran': 10, 'flavio': 8, 'sofa': 8}, para: const {'leo': 10, 'fran': 11, 'flavio': 9, 'sofa': 8}, manchete: 'Treino feito!', cor: CorManchete.verde, dia: 'Sem. 3 · qui', ceu: .6, zoom: 3, velhos: const {'leo', 'fran', 'flavio'})], (_) => true, 1, x));
         // Mês que fecha sem ninguém no topo: bandeira ao lado de quem estava mais alto.
-        final j = {...v.json, 'vencedor': 'fran', 'venceu_em': '2027-01-31'};
+        final j = {...v.json, 'vencedor': 'leo+flavio', 'venceu_em': '2027-01-31'};
         quadro(ate(vitoria(Escalada(j)), (c) => c.fogos, 5, v));
         await salvar(await g.endRecording().toImage(2900, 1640), 'escalada_casos');
       });
@@ -928,11 +952,11 @@ void main() {
       await montar(t, c, tv: true);
       await t.tap(find.text('Ver demonstração'));
       await t.pumpAndSettle();
-      await t.ensureVisible(find.text('Vitória dos dois'));
+      await t.ensureVisible(find.text('Vitória dos três'));
       await t.pumpAndSettle();
-      await t.tap(find.text('Vitória dos dois'));
+      await t.tap(find.text('Vitória dos três'));
       await correr(t, 9);
-      expect(montanhaDaTela(t).motor.cena.vitoria, 'empate');
+      expect(montanhaDaTela(t).motor.cena.vitoria, 'leo+fran+flavio');
       await foto(t, 'tv_vitoria');
       expect(api.pedidos, isEmpty);
       await fechar(t);

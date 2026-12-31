@@ -30,6 +30,8 @@ class Api {
     final http.Response r;
     try {
       final p = http.Request(metodo, Uri.parse('$endereco$rota'));
+      // Sem este aviso, a API responde no formato antigo, com 3 lugares.
+      p.headers['x-podio-versao'] = '2';
       if (chave != null) p.headers['authorization'] = 'Bearer $chave';
       if (corpo != null) {
         p.headers['content-type'] = 'application/json';

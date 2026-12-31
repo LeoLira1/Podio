@@ -1,10 +1,14 @@
 // API do Pódio (Cloudflare Worker). É a única que fala com o banco.
 import { abrirBanco } from './banco.js';
-import { calcularEstado, calcularCalendario, calcularEscalada, DIAS_UTEIS, PESSOAS, NOMES, outra, SEMANAS_ABERTAS } from './regras.js';
-import { dataSP, somar, segundaDe, fimDeSemana, valida, mesDe, mesValido, fimDoMes } from './datas.js';
+import { calcularEstado, calcularCalendario, calcularEscalada, DIAS_UTEIS, SEMANAS_ABERTAS, semNovatos, estadoAntigo, escaladaAntiga } from './regras.js';
+import { PESSOAS, NOMES, ARTIGO, participante, nomeDoPin, chaves } from './participantes.js';
+import { lerPlacar, gravarPlacar } from './esquema.js';
+import { dataSP, somar, segundaDe, descanso, valida, mesDe, mesValido, fimDoMes } from './datas.js';
 
 const MAX_ERROS = 5;
 const BLOQUEIO_MS = 15 * 60 * 1000;
+/** O app se identifica com este cabeçalho. Sem ele, é o app antigo, que só conhece 3 lugares. */
+const CABECALHO = 'x-podio-versao';
 const TIPOS = ['treino', 'doente', 'viagem', 'preguica'];
 
 class Erro extends Error {
@@ -36,7 +40,7 @@ async function lerCorpo(req) {
 
 async function entrar(req, env, banco, agora) {
   const { quem, pin, aparelho } = await lerCorpo(req);
-  const certo = { leo: env.PIN_LEO, fran: env.PIN_FRAN, tv: env.PIN_TV }[quem];
+  const certo = quem === 'tv' || PESSOAS.includes(quem) ? env[nomeDoPin(quem)] : null;
   if (!certo) throw new Erro(400, 'Escolha quem é você.');
   if (!/^\d{6}$/.test(pin ?? '')) throw new Erro(400, 'O PIN tem 6 números.');
 
@@ -64,7 +68,7 @@ async function entrar(req, env, banco, agora) {
   ];
   if (quem !== 'tv') comandos.push(['UPDATE {pessoas} SET primeiro_login = ? WHERE id = ? AND primeiro_login IS NULL', dataSP(agora), quem]);
   await banco.lote(comandos);
-  return responder({ chave, quem, agora, estado: await montarEstado(banco, agora) });
+  return responder({ chave, quem, agora, estado: await montarEstado(banco, agora, antigo(req)) });
 }
 
 async function autenticar(req, banco) {
@@ -74,7 +78,9 @@ async function autenticar(req, banco) {
   return linhas[0];
 }
 
-export async function montarEstado(banco, agora) {
+const antigo = (req) => !req.headers.get(CABECALHO);
+
+export async function montarEstado(banco, agora, antigo = false) {
   // Basta ler o que ainda pode mudar: as semanas abertas e o mês delas.
   const limite = `COALESCE((SELECT date(MAX(semana), '-${SEMANAS_ABERTAS * 7 + 45} days') FROM {titulos}), '')`;
   const [pessoas, dias, desafios, configuracoes, titulos, opcoes, escaladas, premios] = await banco.lote([
@@ -82,21 +88,22 @@ export async function montarEstado(banco, agora) {
     [`SELECT pessoa, data, tipo, marcado_em FROM {dias} WHERE data >= ${limite} ORDER BY data`],
     [`SELECT * FROM {desafios} WHERE criado_dia >= ${limite} ORDER BY criado_em`],
     ['SELECT desde, modo, meta FROM {configuracoes} ORDER BY desde'],
-    ['SELECT semana, campeao, leo, fran, sofa FROM {titulos} ORDER BY semana'],
+    ['SELECT semana, campeao, leo, fran, sofa, placar FROM {titulos} ORDER BY semana'],
     ['SELECT id, tipo, texto, dias, treinos FROM {opcoes} WHERE apagado = 0 ORDER BY ordem, id'],
-    ['SELECT mes, vencedor, leo, fran, sofa FROM {escaladas} ORDER BY mes'],
+    ['SELECT mes, vencedor, leo, fran, sofa, placar FROM {escaladas} ORDER BY mes'],
     ['SELECT degrau, texto FROM {premios} ORDER BY degrau'],
   ]);
-  const { estado, mudancas, mudancasMes } = calcularEstado({ pessoas, dias, desafios, configuracoes, titulos, opcoes, escaladas, premios }, agora);
+  const dados = { pessoas, dias, desafios, configuracoes, titulos: titulos.map(lerPlacar), opcoes, escaladas: escaladas.map(lerPlacar), premios };
+  // O que é gravado sai sempre da conta completa, qualquer que seja o app que pediu.
+  const { estado, mudancas, mudancasMes } = calcularEstado(dados, agora);
   if (mudancas.length || mudancasMes.length) {
-    await banco.lote([...mudancas.map((t) => ['INSERT OR REPLACE INTO {titulos} (semana, campeao, leo, fran, sofa) VALUES (?, ?, ?, ?, ?)', t.semana, t.campeao, t.leo, t.fran, t.sofa]),
-    ...mudancasMes.map((m) => ['INSERT OR REPLACE INTO {escaladas} (mes, vencedor, leo, fran, sofa) VALUES (?, ?, ?, ?, ?)', m.mes, m.vencedor, m.leo, m.fran, m.sofa])]);
+    await banco.lote([...mudancas.map((t) => gravarPlacar('titulos', 'semana', 'campeao', t)), ...mudancasMes.map((m) => gravarPlacar('escaladas', 'mes', 'vencedor', m))]);
   }
-  return estado;
+  return antigo ? estadoAntigo(calcularEstado(semNovatos(dados), agora).estado) : estado;
 }
 
 /** Tudo o que o calendário e a Escalada de um mês precisam ler. */
-async function lerMes(mes, banco, agora) {
+async function lerMes(mes, banco, agora, antigo) {
   if (!mesValido(mes) || mes > mesDe(dataSP(agora))) throw new Erro(400, 'Esse mês não existe no calendário.');
   // Folga dos dois lados: semanas que cruzam o mês e desafios que começaram ou terminaram fora dele.
   const [de, ate] = [somar(`${mes}-01`, -75), somar(fimDoMes(mes), 75)];
@@ -108,17 +115,23 @@ async function lerMes(mes, banco, agora) {
     ['SELECT MIN(data) AS primeiro FROM {dias}'],
     ['SELECT degrau, texto FROM {premios} ORDER BY degrau'],
   ]);
-  return { pessoas, dias, desafios, configuracoes, premios, primeiroRegistro: primeiro };
+  const dados = { pessoas, dias, desafios, configuracoes, premios, primeiroRegistro: primeiro };
+  return antigo ? semNovatos(dados) : dados;
 }
 
 async function marcarDia(req, sessao, banco, agora) {
   const c = await lerCorpo(req);
   const pessoa = c.pessoa ?? sessao.quem;
-  if (!PESSOAS.includes(pessoa)) throw new Erro(400, 'Escolha Leo ou Fran.');
-  if (sessao.quem !== 'tv' && pessoa !== sessao.quem) throw new Erro(403, `Só o celular de ${NOMES[pessoa]} pode mudar isso.`);
+  if (!PESSOAS.includes(pessoa)) throw new Erro(400, 'Escolha quem treinou.');
+  if (sessao.quem !== 'tv' && pessoa !== sessao.quem) throw new Erro(403, `Só o celular d${ARTIGO[pessoa]} ${NOMES[pessoa]} pode mudar isso.`);
   const hoje = dataSP(agora);
   const data = c.data ?? hoje;
   if (!valida(data) || data > hoje) throw new Erro(400, 'Esse dia não pode ser marcado.');
+  if (!participante(pessoa).desdeOInicio) {
+    const [[p]] = await banco.lote([['SELECT primeiro_login FROM {pessoas} WHERE id = ?', pessoa]]);
+    if (!p?.primeiro_login) throw new Erro(409, `${NOMES[pessoa]} ainda não entrou no jogo.`);
+    if (data < p.primeiro_login) throw new Erro(400, `${NOMES[pessoa]} ainda não estava no jogo nesse dia.`);
+  }
   // "atrasada" = marcada sem internet e enviada depois.
   if (data < somar(hoje, c.atrasada === true ? -30 : -6)) throw new Erro(400, 'Só dá para corrigir os últimos 7 dias.');
   const marcadoEm = Number.isSafeInteger(c.marcado_em) && c.marcado_em > 0 ? Math.min(c.marcado_em, agora) : agora;
@@ -140,6 +153,7 @@ async function marcarDia(req, sessao, banco, agora) {
 }
 
 async function desafiar(req, sessao, banco, agora) {
+  if (!chaves.desafios) throw new Erro(409, 'Os desafios estão desligados.');
   const c = await lerCorpo(req);
   if (!PESSOAS.includes(c.desafiado)) throw new Erro(400, 'Escolha quem vai ser desafiado.');
   if (sessao.quem === c.desafiado) throw new Erro(403, 'Quem faltou não pode se desafiar.');
@@ -158,12 +172,15 @@ async function desafiar(req, sessao, banco, agora) {
   const alvo = estado.faltas_desafiaveis[c.desafiado];
   if (!alvo) throw new Erro(409, `${NOMES[c.desafiado]} não tem falta para desafiar agora.`);
   const hoje = dataSP(agora);
-  if (d.dias === 0 && fimDeSemana(hoje)) throw new Erro(409, 'No fim de semana não dá para desafiar para hoje. Escolha outro desafio.');
+  if (d.dias === 0 && descanso(hoje)) throw new Erro(409, 'Em dia de descanso não dá para desafiar para hoje. Escolha outro desafio.');
   if (d.dias === 0 && dias.some((x) => x.pessoa === c.desafiado && x.data === hoje && x.tipo !== 'preguica')) throw new Erro(409, 'O dia de hoje já foi marcado. Escolha outro desafio.');
+  // Quem lança é o dono do celular; na TV, quem foi escolhido ou o primeiro que não foi desafiado.
+  const podem = estado.pessoas.filter((id) => id !== c.desafiado);
+  const desafiante = podem.find((id) => id === (sessao.quem === 'tv' ? c.desafiante : sessao.quem)) ?? podem[0];
   await banco.lote([
     [`INSERT INTO {desafios} (id, desafiante, desafiado, desafio, prenda, dias, treinos, data_falta, criado_dia, criado_em)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING`,
-    crypto.randomUUID(), outra(c.desafiado), c.desafiado, d.texto, p.texto, d.dias, d.treinos, alvo, hoje, agora],
+    crypto.randomUUID(), desafiante, c.desafiado, d.texto, p.texto, d.dias, d.treinos, alvo, hoje, agora],
   ]);
   return {};
 }
@@ -234,11 +251,12 @@ async function rotear(req, env, banco, agora) {
   }
   if (rota === 'GET /calendario') {
     const mes = searchParams.get('mes');
-    return responder({ quem: sessao.quem, agora, calendario: calcularCalendario(await lerMes(mes, banco, agora), mes, agora) });
+    return responder({ quem: sessao.quem, agora, calendario: calcularCalendario(await lerMes(mes, banco, agora, antigo(req)), mes, agora) });
   }
   if (rota === 'GET /escalada') {
     const mes = searchParams.get('mes');
-    return responder({ quem: sessao.quem, agora, escalada: calcularEscalada(await lerMes(mes, banco, agora), mes, agora) });
+    const escalada = calcularEscalada(await lerMes(mes, banco, agora, antigo(req)), mes, agora);
+    return responder({ quem: sessao.quem, agora, escalada: antigo(req) ? escaladaAntiga(escalada) : escalada });
   }
   let resultado;
   const premio = /^\/premios\/(\d{1,2})$/.exec(pathname);
@@ -250,7 +268,7 @@ async function rotear(req, env, banco, agora) {
   else if (premio && req.method === 'PUT') resultado = await mudarPremio(req, Number(premio[1]), banco);
   else if (opcao && (req.method === 'POST' ? !opcao[1] : ['PUT', 'DELETE'].includes(req.method) && opcao[1])) resultado = await mudarOpcoes(req, opcao[1], banco, agora);
   else throw new Erro(404, 'Endereço não encontrado.');
-  return responder({ ...resultado, quem: sessao.quem, agora, estado: await montarEstado(banco, agora) });
+  return responder({ ...resultado, quem: sessao.quem, agora, estado: await montarEstado(banco, agora, antigo(req)) });
 }
 
 export async function tratar(req, env, buscar = fetch) {

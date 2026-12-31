@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 
+import '../participantes.dart';
+
 /// Desenhos copiados do layout aprovado (docs/layout.html), com as mesmas
 /// coordenadas. Os que não existem lá seguem o mesmo traço e as mesmas cores.
 
@@ -104,12 +106,11 @@ extension on Canvas {
 int humor(int faltas) => faltas.clamp(0, 3);
 
 /// Desenha em uma área de 84 x 84.
-void desenharPessoa(Canvas c, String id, int humor) => switch ((id, humor)) {
-  ('leo', 3) => _leoVelhinho(c),
-  (_, 3) => _franVelhinha(c),
-  ('leo', _) => _leo(c, humor),
-  _ => _fran(c, humor),
-};
+void desenharPessoa(Canvas c, String id, int humor) => participante(id).avatar(c, humor);
+
+void avatarLeo(Canvas c, int humor) => humor == 3 ? _leoVelhinho(c) : _leo(c, humor);
+void avatarFran(Canvas c, int humor) => humor == 3 ? _franVelhinha(c) : _fran(c, humor);
+void avatarFlavio(Canvas c, int humor) => humor == 3 ? _flavioVelhinho(c) : _flavio(c, humor);
 
 /// Copiado de docs/leo_velhinho.svg.txt.
 void _leoVelhinho(Canvas c) {
@@ -158,6 +159,74 @@ void _franVelhinha(Canvas c) {
   c.traco('M38 47.5Q42 45.5 46 47.5', 0xFF2C2C2C, 1.6, redondo: true);
   c.traco('M66 80V57Q66 51 71 51Q76 51 76 56', 0xFF854F0B, 3.5, redondo: true);
   c.bola(66, 68, 4, 0xFFE8B48E);
+}
+
+/// Copiado de docs/flavio.svg.txt. Com sono e sem cor, só o rosto e as cores mudam.
+void _flavio(Canvas c, int humor) {
+  final cinza = humor == 2;
+  int cor(int viva, int apagada) => cinza ? apagada : viva;
+  final barba = cor(0xFF2C2320, 0xFF2C2C2C), cabelo = cor(0xFF241C1A, 0xFF242424), sombra = cor(0xFFB98058, 0xFF94806F);
+  c.bola(42, 42, 40, cor(0xFF1E5B3C, 0xFF444444));
+  c.forma('M16 76Q18 56 42 56Q66 56 68 76Q42 90 16 76Z', cor(0xFF26282E, 0xFF878787));
+  c.caixa(35, 46, 14, 14, 0, sombra);
+  _corrente(c, cor(0xFFEFC14A, 0xFFB3B3B3));
+  c.bola(25, 37, 3.6, sombra);
+  c.bola(59, 37, 3.6, sombra);
+  c.bola(42, 35, 17, cor(0xFFCF9A70, 0xFFAE9A88));
+  c.forma(_barba, barba);
+  c.forma('M24.8 34Q23 14.5 41 14Q61 13.5 59.2 34Q57.5 30 56.5 26Q50 23.5 42 24.5Q33 23.5 27.5 26Q26.5 30 24.8 34Z', cabelo);
+  c.traco('M31.5 31.2Q35 29 39 31M45 31Q49 29 52.5 31.2', cabelo, 2, redondo: true);
+  switch (humor) {
+    case 0:
+      c.bola(35.5, 35.5, 2, 0xFF2C2C2C);
+      c.bola(48.5, 35.5, 2, 0xFF2C2C2C);
+      c.forma('M36 43.5Q42 50.5 48 43.5Z', 0xFFFFFFFF);
+      c.traco('M36 43.5Q42 50.5 48 43.5Z', cabelo, .8);
+    case 1:
+      for (final x in const [35.5, 48.5]) {
+        c.forma('M${x - 2.6} 35.5Q$x 40.5 ${x + 2.6} 35.5Z', 0xFF2C2C2C);
+        c.traco('M${x - 3.6} 35.5H${x + 3.6}', 0xFF2C2C2C, 1.6);
+      }
+      c.drawOval(Rect.fromCenter(center: const Offset(42, 46.5), width: 7, height: 5), Paint()..color = const Color(0xFF9A5A4A));
+    default:
+      c.traco('M32 35.5Q35.5 38.5 39 35.5M45 35.5Q48.5 38.5 52 35.5', 0xFF2C2C2C, 2);
+      c.bola(42, 46.5, 2.5, 0xFF8A8A8A);
+  }
+  _chapeu(c, cinza);
+}
+
+/// Copiado de docs/flavio_velhinho.svg.txt.
+void _flavioVelhinho(Canvas c) {
+  c.bola(42, 42, 40, 0xFF5E5E5E);
+  c.forma('M16 76Q18 56 42 56Q66 56 68 76Q42 90 16 76Z', 0xFF26282E);
+  c.caixa(35, 46, 14, 14, 0, 0xFFB98058);
+  _corrente(c, 0xFFEFC14A);
+  c.bola(25, 37, 3.6, 0xFFB98058);
+  c.bola(59, 37, 3.6, 0xFFB98058);
+  c.bola(42, 34, 17.5, 0xFFCF9A70);
+  c.forma(_barba, 0xFFF2F2F2);
+  c.forma('M24.5 34Q22 24 28 20Q29 26 27.5 28Q26 31 24.5 34ZM59.5 34Q62 24 56 20Q55 26 56.5 28Q58 31 59.5 34Z', 0xFFEFEFEF);
+  c.traco('M31 30.5Q35 28 39 30.5M45 30.5Q49 28 53 30.5', 0xFFEFEFEF, 2.6, redondo: true);
+  c.traco('M33.5 36Q35.5 34 37.5 36M46.5 36Q48.5 34 50.5 36', 0xFF2C2C2C, 1.6, redondo: true);
+  c.traco('M38.5 46.5Q42 44.8 45.5 46.5', 0xFF6B4A3A, 1.6, redondo: true);
+  c.traco('M18 80V57Q18 51 13 51Q8 51 8 56', 0xFF854F0B, 3.5, redondo: true);
+  c.bola(18, 68, 4, 0xFFCF9A70);
+  _chapeu(c, false);
+}
+
+const _barba = 'M25.2 38Q25 53 42 53.5Q59 53 58.8 38Q57 43.5 52.5 43Q47 38.8 42 40.6Q37 38.8 31.5 43Q27 43.5 25.2 38Z';
+
+void _corrente(Canvas c, int cor) {
+  c.traco('M34.5 57Q36 69 42 73Q48 69 49.5 57', cor, 1.3, redondo: true);
+  c.traco('M42 73V78M40.2 75H43.8', cor, 1.3, redondo: true);
+}
+
+void _chapeu(Canvas c, bool cinza) {
+  c.forma('M28 23Q28 5 35.5 5Q39 5 42 8Q45 5 48.5 5Q56 5 56 23Z', cinza ? 0xFF8F8780 : 0xFFC08A4E);
+  c.traco('M42 8Q41 12 42 15', cinza ? 0xFF6B6560 : 0xFF8F6231, 1.4, redondo: true);
+  c.forma('M28.2 18.5Q42 22 55.8 18.5L56.2 24H27.8Z', cinza ? 0xFF3A3634 : 0xFF4A2C14);
+  c.caixa(39.5, 19.7, 5, 4, 1, cinza ? 0xFFB3B3B3 : 0xFFEFC14A);
+  c.forma('M12 17Q14 25 28 23Q42 21 56 23Q70 25 72 17Q74 27 60 28.5Q42 25.5 24 28.5Q10 27 12 17Z', cinza ? 0xFF7D756E : 0xFFA87440);
 }
 
 /// Nuvem de fumaça da troca de avatar, na mesma área de 84 x 84. [u] vai de 0

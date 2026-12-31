@@ -3,10 +3,10 @@
 faltam=0
 ruim() { echo "- $1" | tee -a "$GITHUB_STEP_SUMMARY"; faltam=1; }
 echo "## Segredos" >> "$GITHUB_STEP_SUMMARY"
-for n in TURSO_DATABASE_URL TURSO_AUTH_TOKEN CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID PIN_LEO PIN_FRAN PIN_TV ASSINATURA_FRASE; do
+for n in TURSO_DATABASE_URL TURSO_AUTH_TOKEN CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID PIN_LEO PIN_FRAN PIN_FLAVIO PIN_TV ASSINATURA_FRASE; do
   [ -n "${!n}" ] || ruim "Falta criar: $n"
 done
-for n in PIN_LEO PIN_FRAN PIN_TV; do
+for n in PIN_LEO PIN_FRAN PIN_FLAVIO PIN_TV; do
   v=$(tr -d '[:space:]' <<<"${!n}")
   [ -z "$v" ] || [[ "$v" =~ ^[0-9]{6}$ ]] || ruim "$n precisa ter exatamente 6 números"
 done

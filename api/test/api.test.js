@@ -3,24 +3,29 @@ import assert from 'node:assert/strict';
 import { tratar } from '../src/index.js';
 import { abrirBanco } from '../src/banco.js';
 import { criarTabelas } from '../src/esquema.js';
+import { chaves } from '../src/participantes.js';
 import { tursoFalso } from './turso_falso.js';
 
 const SEG = Date.parse('2027-03-08T12:00:00-03:00');
 const DIA = 86400000;
+const PIN = { leo: '111111', fran: '222222', tv: '333333', flavio: '444444' };
+/** Teste com os desafios ligados: o código deles continua guardado. */
+const comDesafios = (nome, f) => test(nome, async () => { chaves.desafios = true; try { await f(); } finally { chaves.desafios = false; } });
 
-async function ambiente(env = {}) {
+async function ambiente(env = {}, preparar = () => {}) {
   const { buscar, db } = tursoFalso();
-  const base = { TURSO_DATABASE_URL: 'libsql://podio-teste.turso.io', TURSO_AUTH_TOKEN: 't', PIN_LEO: '111111', PIN_FRAN: '222222', PIN_TV: '333333', MODO_TESTE: '1', ...env };
+  preparar(db);
+  const base = { TURSO_DATABASE_URL: 'libsql://podio-teste.turso.io', TURSO_AUTH_TOKEN: 't', PIN_LEO: PIN.leo, PIN_FRAN: PIN.fran, PIN_TV: PIN.tv, PIN_FLAVIO: PIN.flavio, MODO_TESTE: '1', ...env };
   const banco = abrirBanco({ url: base.TURSO_DATABASE_URL, token: 't', prefixo: base.PREFIXO ?? '', buscar });
   await criarTabelas(banco);
-  const pedir = async (metodo, rota, { corpo, chave, agora = SEG } = {}) => {
+  const pedir = async (metodo, rota, { corpo, chave, agora = SEG, antigo = false } = {}) => {
     const r = await tratar(new Request(`https://api${rota}`, {
       method: metodo, body: corpo && JSON.stringify(corpo),
-      headers: { 'x-agora': String(agora), ...(chave ? { authorization: `Bearer ${chave}` } : {}) },
+      headers: { 'x-agora': String(agora), ...(antigo ? {} : { 'x-podio-versao': '2' }), ...(chave ? { authorization: `Bearer ${chave}` } : {}) },
     }), base, buscar);
     return { status: r.status, ...(await r.json()) };
   };
-  const entrar = async (quem, agora = SEG) => (await pedir('POST', '/entrar', { corpo: { quem, pin: { leo: '111111', fran: '222222', tv: '333333' }[quem] }, agora })).chave;
+  const entrar = async (quem, agora = SEG) => (await pedir('POST', '/entrar', { corpo: { quem, pin: PIN[quem] }, agora })).chave;
   return { pedir, entrar, db, banco };
 }
 
@@ -114,7 +119,7 @@ test('datas: futuro e mais de 7 dias recusados; marcação sem internet guarda a
   assert.equal(r.estado.titulos.semanas[0].sofa, 30); // sobraram 3 faltas: seg, qua e sex
 });
 
-test('desafio completo, do celular da Fran até o Leo cumprir', async () => {
+comDesafios('desafio completo, do celular da Fran até o Leo cumprir', async () => {
   const { pedir, entrar } = await ambiente();
   const [leo, fran, tv] = [await entrar('leo'), await entrar('fran'), await entrar('tv')];
   await pedir('POST', '/dias', { chave: fran, corpo: { tipo: 'treino' } });
@@ -141,7 +146,7 @@ test('títulos são gravados uma vez e corrigidos se um dia mudar', async () => 
   assert.deepEqual({ ...db.prepare('SELECT campeao, leo FROM titulos').get() }, { campeao: 'leo', leo: 40 });
 });
 
-test('calendário: os números batem com o pódio e o desafio aparece no dia', async () => {
+comDesafios('calendário: os números batem com o pódio e o desafio aparece no dia', async () => {
   const { pedir, entrar } = await ambiente();
   const [leo, fran] = [await entrar('leo'), await entrar('fran')];
   await pedir('POST', '/dias', { chave: fran, corpo: { tipo: 'treino' } });
@@ -205,7 +210,7 @@ test('a partir de 28/12/2026 vale "todo dia"; publicar de novo não desfaz a esc
   assert.equal(db.prepare('SELECT COUNT(*) n FROM configuracoes').get().n, 2);
 });
 
-test('no fim de semana não dá para desafiar para hoje, e "amanhã" vira "na segunda"', async () => {
+comDesafios('no fim de semana não dá para desafiar para hoje, e "amanhã" vira "na segunda"', async () => {
   const { pedir, entrar, db } = await ambiente();
   await entrar('leo');
   const [fran] = [await entrar('fran')];
@@ -228,7 +233,7 @@ test('semana empatada grava um título para os dois', async () => {
   for (const pessoa of ['leo', 'fran']) for (let i = 0; i < 5; i++) await pedir('POST', '/dias', { chave: tv, corpo: { pessoa, tipo: 'treino' }, agora: SEG + i * DIA });
   const { estado } = await pedir('GET', '/estado', { chave: tv, agora: SEG + 7 * DIA });
   assert.deepEqual(estado.titulos.contagem, { leo: 1, fran: 1, sofa: 0 });
-  assert.equal(db.prepare('SELECT campeao FROM titulos').get().campeao, 'empate');
+  assert.equal(db.prepare('SELECT campeao FROM titulos').get().campeao, 'leo+fran');
 });
 
 test('a hora inventada só funciona em modo de teste', async () => {
@@ -243,4 +248,109 @@ test('erro no banco não vaza detalhes', async () => {
   const r = await pedir('GET', '/estado', { chave: 'a'.repeat(64) });
   assert.equal(r.status, 500);
   assert.doesNotMatch(r.erro, /aparelhos|SQL/i);
+});
+
+// ------------------------------------------------- Flávio, migração e app antigo
+
+/** As tabelas como a primeira versão criou, com dados. */
+const bancoAntigo = (db) => db.exec(`
+  CREATE TABLE pessoas (id TEXT PRIMARY KEY, nome TEXT NOT NULL, primeiro_login TEXT);
+  CREATE TABLE dias (pessoa TEXT NOT NULL, data TEXT NOT NULL, tipo TEXT NOT NULL, marcado_em INTEGER NOT NULL, PRIMARY KEY (pessoa, data));
+  CREATE TABLE titulos (semana TEXT PRIMARY KEY, campeao TEXT, leo INTEGER NOT NULL, fran INTEGER NOT NULL, sofa INTEGER NOT NULL);
+  CREATE TABLE escaladas (mes TEXT PRIMARY KEY, vencedor TEXT, leo INTEGER NOT NULL, fran INTEGER NOT NULL, sofa INTEGER NOT NULL);
+  CREATE TABLE tentativas (quem TEXT PRIMARY KEY, erros INTEGER NOT NULL DEFAULT 0, bloqueado_ate INTEGER NOT NULL DEFAULT 0);
+  INSERT INTO pessoas VALUES ('leo', 'Leo', '2027-01-04'), ('fran', 'Fran', '2027-01-04'), ('sofa', 'Sofá', NULL);
+  INSERT INTO tentativas VALUES ('leo', 2, 0), ('fran', 0, 0), ('tv', 0, 0);
+  INSERT INTO dias VALUES ('leo', '2027-03-08', 'treino', 1), ('fran', '2027-03-08', 'treino', 1);
+  INSERT INTO titulos VALUES ('2027-01-04', 'empate', 50, 50, 0), ('2027-01-11', 'fran', 40, 50, 10), ('2027-02-15', 'sofa', 0, 0, 100);
+  INSERT INTO escaladas VALUES ('2027-01', 'empate', 12, 12, 3);
+`);
+
+test('migração: tabelas antigas ganham só uma coluna, sem perder nada, e pode rodar de novo', async () => {
+  const antes = {};
+  const { db, banco, pedir, entrar } = await ambiente({}, (d) => {
+    bancoAntigo(d);
+    for (const t of ['titulos', 'escaladas', 'dias']) antes[t] = d.prepare(`SELECT * FROM ${t}`).all().map((x) => ({ ...x }));
+  });
+  await criarTabelas(banco);
+  await criarTabelas(banco);
+  for (const t of ['titulos', 'escaladas']) assert.deepEqual(db.prepare(`SELECT * FROM ${t}`).all().map((x) => ({ ...x })), antes[t].map((x) => ({ ...x, placar: null })));
+  assert.deepEqual(db.prepare('SELECT * FROM dias').all().map((x) => ({ ...x })), antes.dias);
+  assert.deepEqual(db.prepare('SELECT id, primeiro_login FROM pessoas ORDER BY id').all().map((x) => [x.id, x.primeiro_login]), [['flavio', null], ['fran', '2027-01-04'], ['leo', '2027-01-04'], ['sofa', null]]);
+  assert.equal(db.prepare(`SELECT erros FROM tentativas WHERE quem = 'leo'`).get().erros, 2);
+  const r = await pedir('GET', '/estado', { chave: await entrar('tv') });
+  assert.deepEqual(r.estado.titulos.semanas.filter((t) => t.semana < '2027-01-18').map((t) => [t.campeao, t.leo]), [['fran', 40], ['leo+fran', 50]]);
+  assert.equal(r.estado.titulos.meses.find((m) => m.mes === '2027-01').vencedor, 'leo+fran');
+  assert.equal(db.prepare(`SELECT campeao FROM titulos WHERE semana = '2027-01-04'`).get().campeao, 'empate');
+});
+
+test('Flávio: entra com o PIN dele, passa a aparecer e só marca o próprio dia', async () => {
+  const { pedir, entrar, db } = await ambiente();
+  const [leo, tv] = [await entrar('leo'), await entrar('tv')];
+  await entrar('fran');
+  const marcar = (chave, corpo, agora) => pedir('POST', '/dias', { chave, corpo, agora });
+  assert.equal((await marcar(tv, { pessoa: 'flavio', tipo: 'treino' })).status, 409);
+  assert.equal((await pedir('GET', '/estado', { chave: tv })).estado.podio.length, 3);
+  const ter = SEG + DIA;
+  assert.equal((await pedir('POST', '/entrar', { corpo: { quem: 'flavio', pin: '000000' }, agora: ter })).status, 401);
+  assert.equal((await pedir('GET', '/estado', { chave: tv, agora: ter })).estado.podio.length, 3);
+  const flavio = await entrar('flavio', ter);
+  const e = (await pedir('GET', '/estado', { chave: leo, agora: ter })).estado;
+  assert.deepEqual([e.pessoas, e.podio.length, e.mes.flavio], [['leo', 'fran', 'flavio'], 4, 0]);
+  assert.equal((await marcar(flavio, { tipo: 'treino' }, ter)).estado.dias.flavio[1], 'treino');
+  assert.equal((await marcar(flavio, { pessoa: 'leo', tipo: 'treino' }, ter)).status, 403);
+  assert.match((await marcar(leo, { pessoa: 'flavio', tipo: 'treino' }, ter)).erro, /do Flávio/);
+  assert.equal((await marcar(flavio, { tipo: 'treino', data: '2027-03-08', corrigir: true }, ter)).status, 400);
+  assert.equal((await marcar(tv, { pessoa: 'flavio', tipo: 'doente', corrigir: true }, ter)).status, 200);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM dias').get().n, 1);
+});
+
+test('app antigo com a API nova: três lugares, sem o Flávio e com "empate"', async () => {
+  const { pedir, entrar, db } = await ambiente();
+  await entrar('leo'); await entrar('fran');
+  const antes = (await pedir('POST', '/entrar', { corpo: { quem: 'tv', pin: PIN.tv }, antigo: true }));
+  assert.equal(antes.estado.podio.length, 3);
+  const { chave } = antes;
+  await entrar('flavio');
+  const marcar = (pessoa, i) => pedir('POST', '/dias', { chave, corpo: { pessoa, tipo: 'treino' }, agora: SEG + i * DIA });
+  for (let i = 0; i < 5; i++) for (const p of ['leo', 'fran', 'flavio']) if (!(p === 'flavio' && i > 2)) await marcar(p, i);
+  const ver = async (rota, antigo, agora) => pedir('GET', rota, { chave, agora, antigo });
+  const agora = SEG + 5 * DIA;
+  const velho = (await ver('/estado', true, agora)).estado, novo = (await ver('/estado', false, agora)).estado;
+  assert.deepEqual(velho.podio.map((p) => [p.id, p.posicao, p.colocacao, p.pontos]), [['leo', 1, 1, 50], ['fran', 2, 1, 50], ['sofa', 3, 3, 0]]);
+  assert.deepEqual(novo.podio.map((p) => [p.id, p.pontos]), [['leo', 50], ['fran', 50], ['sofa', 20], ['flavio', 10]]);
+  assert.ok(!JSON.stringify({ ...velho, feriados: 0 }).match(/fl[aá]vio/i));
+  for (const rota of ['/calendario?mes=2027-03', '/escalada?mes=2027-03']) {
+    assert.doesNotMatch(JSON.stringify(await ver(rota, true, agora)), /fl[aá]vio/i);
+    assert.match(JSON.stringify(await ver(rota, false, agora)), /flavio/);
+  }
+  // Semana e mês encerrados: o banco guarda quem empatou, o app antigo recebe "empate".
+  const depois = SEG + 25 * DIA;
+  const t = (await ver('/estado', true, depois)).estado.titulos;
+  assert.equal(t.semanas.at(-1).campeao, 'empate');
+  assert.equal(db.prepare('SELECT campeao FROM titulos ORDER BY semana').get().campeao, 'leo+fran');
+  assert.equal((await ver('/estado', false, depois)).estado.titulos.semanas.at(-1).flavio, 10);
+});
+
+test('app antigo: se o Flávio venceu, aparece quem ficou na frente entre os outros', async () => {
+  const { pedir, entrar } = await ambiente();
+  const [fran, flavio] = [await entrar('fran'), await entrar('flavio')];
+  const leo = await entrar('leo');
+  for (let i = 0; i < 5; i++) await pedir('POST', '/dias', { chave: flavio, corpo: { tipo: 'treino' }, agora: SEG + i * DIA });
+  for (let i = 0; i < 4; i++) for (const chave of [leo, fran]) await pedir('POST', '/dias', { chave, corpo: { tipo: 'treino' }, agora: SEG + i * DIA });
+  const longe = SEG + 100 * DIA; // a semana já não é mais recalculada
+  await pedir('GET', '/estado', { chave: fran, agora: SEG + 7 * DIA });
+  for (const antigo of [false, true]) {
+    const e = (await pedir('GET', '/estado', { chave: fran, agora: SEG + 7 * DIA, antigo })).estado;
+    assert.equal(e.titulos.semanas.at(-1).campeao, antigo ? 'empate' : 'flavio');
+    assert.equal((await pedir('GET', '/estado', { chave: fran, agora: longe, antigo })).status, 200);
+  }
+});
+
+test('desafios desligados: a API recusa desafio novo', async () => {
+  const { pedir, entrar, db } = await ambiente();
+  await entrar('leo');
+  const fran = await entrar('fran');
+  const r = await pedir('POST', '/desafios', { chave: fran, corpo: { desafiado: 'leo', desafio: 'd1', prenda: 'p1' }, agora: SEG + DIA });
+  assert.deepEqual([r.status, db.prepare('SELECT COUNT(*) n FROM desafios').get().n], [409, 0]);
 });

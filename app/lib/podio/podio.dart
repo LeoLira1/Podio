@@ -7,12 +7,16 @@ import 'pintor.dart';
 /// O pódio na tela. Quando o estado muda, anima a partir do último desenhado e
 /// termina no layout aprovado.
 class Podio extends StatefulWidget {
-  const Podio({super.key, required this.controle, required this.medidas, this.foco = false, this.aoTocar, this.aoParar});
+  const Podio({super.key, required this.controle, required this.medidas, this.foco = false, this.aoTocar, this.aoTocarDia, this.aoParar});
 
   final Controle controle;
   final Medidas medidas;
   final bool foco;
+  /// Toque na caixa amarela; nulo quando ela é só um texto.
   final VoidCallback? aoTocar;
+
+  /// Toque em um dia da semana, com a data.
+  final void Function(String data)? aoTocarDia;
 
   /// Chamado quando chega um estado e o pódio não está (ou não está mais) animando.
   final VoidCallback? aoParar;
@@ -89,11 +93,11 @@ class _PodioState extends State<Podio> with SingleTickerProviderStateMixin {
   Widget build(BuildContext context) {
     final e = _atual;
     if (e == null) return const SizedBox.expand();
-    final m = widget.medidas;
+    final m = medidasPara(widget.medidas, e);
     return Semantics(
       container: true,
       label: '${e.manchete} ${e.podio.map((p) => '${p.colocacao}º ${p.nome}, ${p.pontos} pontos').join('. ')}. ${e.botao}',
-      button: true,
+      button: widget.aoTocar != null,
       onTap: widget.aoTocar,
       child: LayoutBuilder(
         builder: (context, limites) {
@@ -101,7 +105,12 @@ class _PodioState extends State<Podio> with SingleTickerProviderStateMixin {
           return GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTapUp: (d) {
-              if (m.botao.contains(d.localPosition / escala)) widget.aoTocar?.call();
+              final p = d.localPosition / escala;
+              if (m.botao.contains(p)) widget.aoTocar?.call();
+              final i = ((p.dx - m.celulaX) / (m.celula.width + m.vao)).floor();
+              if (p.dy > m.dias - 14 && p.dy < m.linhas.last + m.celula.height && i >= 0 && i < 7) {
+                widget.aoTocarDia?.call(DateTime.parse('${e.semana}T00:00:00Z').add(Duration(days: i)).toIso8601String().substring(0, 10));
+              }
             },
             child: AnimatedBuilder(
               animation: _anima,
