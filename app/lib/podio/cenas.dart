@@ -15,7 +15,7 @@ class Cena {
   Cena({
     required this.dura, required this.de, required this.para, required this.manchete, required this.cor, required this.dia, required this.ceu,
     this.foco = 'grupo', this.zoom = 1.8, this.quando = const {}, this.poses = const {}, this.velhos = const {},
-    this.abertura = false, this.corre = false, this.calma = false, this.faltou = const [], this.estrelas = const [], this.premio = const [],
+    this.abertura = false, this.corre = false, this.calma = false, this.faltou = const [], this.estrelas = const [], this.premio = const [], this.acampou = const [],
     this.fala, this.vitoria, this.fogos = false,
   });
 
@@ -42,7 +42,11 @@ class Cena {
 
   /// Todos só parados, sem confete, mesmo com a bandeira no topo.
   final bool calma;
-  final List<String> faltou, estrelas, premio;
+  final List<String> faltou, estrelas;
+
+  /// Quem ganha a caixa de presente do desenho original. Os acampamentos não têm
+  /// mais prêmio: [acampou] só solta confete.
+  final List<String> premio, acampou;
   final (String, String)? fala;
   final String? vitoria;
 }
@@ -131,10 +135,10 @@ List<Cena> _contar(_Mudou m, Escalada e, int n, String dia, double ceu) {
   final fim = m.para, jogam = [for (final p in pessoas) if (fim.containsKey(p)) p];
   void cena(double dura, String texto, CorManchete cor, {
     Map<String, int>? de, Map<String, int>? para, String foco = 'grupo', double zoom = 1.8, Map<String, String> poses = const {}, bool corre = false,
-    Map<String, (double, double)> quando = const {}, List<String> faltou = const [], List<String> estrelas = const [], List<String> premio = const [], (String, String)? fala,
+    Map<String, (double, double)> quando = const {}, List<String> faltou = const [], List<String> estrelas = const [], List<String> acampou = const [], (String, String)? fala,
   }) => cenas.add(Cena(
     dura: dura, manchete: texto, cor: cor, de: de ?? fim, para: para ?? fim, foco: foco, zoom: zoom, poses: poses, corre: corre, quando: quando,
-    faltou: faltou, estrelas: estrelas, premio: premio, fala: fala, dia: dia, ceu: ceu, velhos: m.velhos,
+    faltou: faltou, estrelas: estrelas, acampou: acampou, fala: fala, dia: dia, ceu: ceu, velhos: m.velhos,
   ));
 
   final mexeu = jogam.where((p) => m.subiu(p) != 0).toList();
@@ -177,8 +181,8 @@ List<Cena> _contar(_Mudou m, Escalada e, int n, String dia, double ceu) {
   for (final degrau in acampamentos) {
     final quem = jogam.where((p) => m.de[p]! < degrau && fim[p]! >= degrau).toList();
     if (quem.isEmpty) continue;
-    cena(quem.length > 1 ? 2.2 : 1.9, '${juntar(quem)} no acampamento: ${e.premio(degrau)}!', CorManchete.laranja,
-        foco: quem.length > 1 ? 'grupo' : quem.first, zoom: quem.length > 1 ? 2 : 2.3, poses: {for (final p in quem) p: 'festa'}, premio: quem);
+    cena(quem.length > 1 ? 2.2 : 1.9, '${juntar(quem)} ${quem.length > 1 ? 'chegaram' : 'chegou'} ao acampamento ${acampamentos.indexOf(degrau) + 1}!', CorManchete.laranja,
+        foco: quem.length > 1 ? 'grupo' : quem.first, zoom: quem.length > 1 ? 2 : 2.3, poses: {for (final p in quem) p: 'festa'}, acampou: quem);
   }
   // Quem chega ao topo sem ter vencido também comemora; a vitória tem cena própria.
   final noTopo = jogam.where((p) => m.de[p]! < degrausTopo && fim[p]! >= degrausTopo && !vencedores(e.vencedor).contains(p)).toList();
@@ -337,7 +341,7 @@ List<Cena> resumir(List<Cena> cenas, double segundos) {
   final r = [...cenas];
   double total() => r.fold(0, (n, c) => n + c.dura);
   bool parada(Cena c) => c.vitoria == null && c.estrelas.isEmpty && c.faltou.isEmpty && c.de.keys.every((k) => c.de[k] == c.para[k]);
-  for (final corta in <bool Function(Cena)>[(c) => parada(c) && c.premio.isNotEmpty, parada]) {
+  for (final corta in <bool Function(Cena)>[(c) => parada(c) && c.acampou.isNotEmpty, parada]) {
     while (total() > segundos) {
       final i = r.indexWhere(corta);
       if (i < 0) break;

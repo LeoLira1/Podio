@@ -170,11 +170,11 @@ test('escalada: rota, prêmios e vencedor gravado', async () => {
   let r = await pedir('GET', '/escalada?mes=2027-03', { chave: tv });
   const { estado } = await pedir('GET', '/estado', { chave: tv });
   assert.deepEqual(r.escalada.degraus, { leo: 0, fran: 1, sofa: estado.mes.leo + estado.mes.fran });
-  assert.deepEqual(r.escalada.premios.map((p) => [p.degrau, p.texto]), [[4, 'Escolher o filme'], [8, 'Café na cama'], [12, 'Folga da louça'], [16, 'Prêmio à escolha']]);
-  assert.equal((await pedir('PUT', '/premios/8', { chave: tv, corpo: { texto: 'x'.repeat(31) } })).status, 400);
-  assert.equal((await pedir('PUT', '/premios/9', { chave: tv, corpo: { texto: 'x' } })).status, 404);
-  r = await pedir('PUT', '/premios/8', { chave: tv, corpo: { texto: ' Jantar  fora ' } });
-  assert.equal(r.estado.premios[1].texto, 'Jantar fora');
+  assert.deepEqual(r.escalada.premios.map((p) => [p.degrau, p.texto]), [[4, 'Acampamento 1'], [8, 'Acampamento 2'], [12, 'Acampamento 3'], [16, 'Prêmio à escolha']]);
+  assert.equal((await pedir('PUT', '/premios/16', { chave: tv, corpo: { texto: 'x'.repeat(31) } })).status, 400);
+  assert.equal((await pedir('PUT', '/premios/8', { chave: tv, corpo: { texto: 'x' } })).status, 404);
+  r = await pedir('PUT', '/premios/16', { chave: tv, corpo: { texto: ' Jantar  fora ' } });
+  assert.equal(r.estado.premios[3].texto, 'Jantar fora');
   assert.equal((await pedir('GET', '/escalada?mes=2027-04', { chave: tv })).status, 400);
   assert.equal((await pedir('GET', '/escalada?mes=2027-03')).status, 401);
   await pedir('GET', '/estado', { chave: tv, agora: SEG + 25 * DIA });

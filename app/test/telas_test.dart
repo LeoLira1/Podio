@@ -106,7 +106,7 @@ Map<String, dynamic> escaladaFalsa({bool sexta = true}) {
   return {
     'mes': '2027-03', 'atual': '2027-03', 'hoje': '2027-03-13', 'topo': 16, 'acampamentos': [4, 8, 12], 'aquecimento': false, 'vencedor': null, 'venceu_em': null,
     'degraus': {...onde}, 'dias': dias, 'estrelas': {'leo': 0, 'fran': 0}, 'alcancados': {'leo': <dynamic>[], 'fran': <dynamic>[]},
-    'premios': [for (final (n, t) in [(4, 'Escolher o filme'), (8, 'Café na cama'), (12, 'Folga da louça'), (16, 'Prêmio à escolha')]) {'degrau': n, 'texto': t}],
+    'premios': [for (final (n, t) in [(4, 'Acampamento 1'), (8, 'Café na cama'), (12, 'Acampamento 3'), (16, 'Prêmio à escolha')]) {'degrau': n, 'texto': t}],
   };
 }
 
@@ -513,7 +513,8 @@ void main() {
   });
 
   testWidgets('TV: rodapé e correção alcançáveis pelas setas', (t) async {
-    final (c, _, _) = await preparar(quem: 'tv', tv: true);
+    final (c, api, _) = await preparar(quem: 'tv', tv: true);
+    api.estado = Estado({...api.estado.json, 'premios': [{'degrau': 12, 'texto': 'Acampamento 3'}, {'degrau': 16, 'texto': 'Prêmio à escolha'}]});
     await montar(t, c, tv: true);
     await tecla(t, LogicalKeyboardKey.arrowUp);
     await tecla(t, LogicalKeyboardKey.select);
@@ -533,6 +534,13 @@ void main() {
     expect(find.text('Lista de desafios'), findsNothing);
     expect(find.textContaining('Abrir a Escalada sozinha'), findsOneWidget);
     await foto(t, 'tv_config');
+    await t.ensureVisible(find.text('Prêmio da Escalada'));
+    await t.tap(find.text('Prêmio da Escalada'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 600));
+    expect(find.text('Prêmio do topo'), findsOneWidget);
+    expect(find.text('Prêmio à escolha'), findsOneWidget);
+    await foto(t, 'tv_premio');
     await fechar(t);
   });
 
@@ -881,14 +889,15 @@ void main() {
       await foto(t, 'cel_inicio_escalada');
       await t.tap(find.text('Escalada'));
       await correr(t, 1);
-      expect(find.text('Café na cama'), findsOneWidget);
+      expect(find.text('Café na cama'), findsNothing); // mesmo se vier um dado antigo
+      expect(find.text('Acampamento 2'), findsOneWidget);
       await foto(t, 'cel_escalada');
       await t.tap(find.text('Ver o filme do mês'));
       await correr(t, 1);
       expect(find.text('Pausar o filme'), findsOneWidget);
       t.view.physicalSize = const Size(1688, 780);
       await correr(t, 1);
-      expect(find.text('Café na cama'), findsNothing);
+      expect(find.text('Acampamento 2'), findsNothing);
       expect(t.getSize(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is PintorEscalada)).height, 390);
       await foto(t, 'cel_escalada_deitado');
       await fechar(t);

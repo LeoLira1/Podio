@@ -9,7 +9,7 @@ import { calcularEscalada } from '../src/regras.js';
 const MES = '2027-01';
 const data = (d) => `${MES}-${String(d).padStart(2, '0')}`;
 const as = (d) => Date.parse(`${data(d)}T20:00:00-03:00`);
-const premios = [[4, 'Escolher o filme'], [8, 'Café na cama'], [12, 'Folga da louça'], [16, 'Prêmio à escolha']].map(([degrau, texto]) => ({ degrau, texto }));
+const premios = [4, 8, 12, 16].map((degrau) => ({ degrau, texto: 'Prêmio à escolha' }));
 
 /** Dias que não são treino. Descanso (o dia 1 é feriado) só aparece quando teve estrela. */
 const casos = {

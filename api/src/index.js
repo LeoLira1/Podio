@@ -1,6 +1,6 @@
 // API do Pódio (Cloudflare Worker). É a única que fala com o banco.
 import { abrirBanco } from './banco.js';
-import { calcularEstado, calcularCalendario, calcularEscalada, DIAS_UTEIS, SEMANAS_ABERTAS, semNovatos, estadoAntigo, escaladaAntiga } from './regras.js';
+import { TOPO, calcularEstado, calcularCalendario, calcularEscalada, DIAS_UTEIS, SEMANAS_ABERTAS, semNovatos, estadoAntigo, escaladaAntiga } from './regras.js';
 import { PESSOAS, NOMES, ARTIGO, participante, nomeDoPin, chaves } from './participantes.js';
 import { lerPlacar, gravarPlacar } from './esquema.js';
 import { dataSP, somar, segundaDe, descanso, valida, mesDe, mesValido, fimDoMes } from './datas.js';
@@ -197,6 +197,7 @@ function lerOpcao(c, tipo) {
 }
 
 async function mudarPremio(req, degrau, banco) {
+  if (degrau !== TOPO) throw new Erro(404, 'Só o topo tem prêmio.');
   const [texto] = lerOpcao(await lerCorpo(req), 'prenda');
   const [ok] = await banco.lote([['UPDATE {premios} SET texto = ? WHERE degrau = ? RETURNING degrau', texto, degrau]]);
   if (!ok.length) throw new Erro(404, 'Esse prêmio não existe.');

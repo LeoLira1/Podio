@@ -54,7 +54,7 @@ mesma do pódio e do calendário, em `GET /escalada?mes=AAAA-MM`.
 - No celular: botão "Escalada". Deitado, ocupa a tela toda. Abre sozinha depois de "Fui na academia hoje"
   e, ao abrir o app, quando alguém subiu desde a última vez que aquele celular mostrou a montanha.
   Cada novidade aparece uma vez, em até uns 15 segundos. Voltar pula; tocar na montanha faz ficar.
-- Os prêmios são trocados em Configurações; as bandeiras de cada mês ficam em Títulos.
+- Só o topo tem prêmio, trocado em Configurações; as bandeiras de cada mês ficam em Títulos.
 - Os exemplos da demonstração são gerados por `node api/scripts/escalada_demo.mjs`, com a conta da API.
 
 ## Segredos (Settings → Secrets and variables → Actions)

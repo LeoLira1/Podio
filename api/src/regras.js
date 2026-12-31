@@ -257,7 +257,7 @@ export function calcularEscalada(dados, mes, agora) {
     })),
     estrelas: porPessoa(ids, (p) => dias.filter((d) => d[p] === 'bonus').length),
     alcancados: porPessoa(ids, (p) => [...ACAMPAMENTOS, TOPO].filter((n) => degraus[p] >= n)),
-    premios: dados.premios ?? [],
+    premios: premiosAMostrar(dados.premios),
   };
 }
 
@@ -312,7 +312,7 @@ export function calcularEstado(dados, agora) {
       faltas_desafiaveis: Object.fromEntries(desafiaveis.map((d) => [d.pessoa, d.data_falta])),
       ultimos: porPessoa(jogadores, (p) => intervalo(somar(hoje, -6), hoje).filter((d) => jogo.jogavam(d).includes(p)).map((data) => ({ data, situacao: situacao(p, data) }))),
       titulos: { contagem, semanas: titulos.slice(-12).reverse().map((t) => comNomes(t, 'campeao')), meses: meses.slice(-12).reverse().map((m) => comNomes(m, 'vencedor')) },
-      premios: dados.premios ?? [],
+      premios: premiosAMostrar(dados.premios),
       desafios: aMostrar(jogo).slice(-8).reverse().map(limpar),
       opcoes: {
         desafio: dados.opcoes.filter((o) => o.tipo === 'desafio').map((o) => ({
@@ -327,6 +327,13 @@ export function calcularEstado(dados, agora) {
     mudancasMes,
   };
 }
+
+/**
+ * Só o topo tem prêmio. Os acampamentos vão com um nome neutro, porque o app até
+ * a versão 1.0.17 mostra esse texto; o que estava gravado continua no banco.
+ */
+const premiosAMostrar = (premios = []) =>
+  premios.map((p, i) => (p.degrau === TOPO ? p : { ...p, texto: `Acampamento ${i + 1}` }));
 
 /**
  * O mês inteiro, dia a dia, com a mesma conta do pódio. `primeiroRegistro` é a

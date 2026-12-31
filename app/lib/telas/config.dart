@@ -36,7 +36,11 @@ class ConfigTela extends StatelessWidget {
           Botao.texto('Lista de prendas', aoTocar: () => abrir<void>(context, const ListaTela('prenda'))),
           vao,
         ],
-        Botao.texto('Prêmios da Escalada', aoTocar: () => abrir<void>(context, const ListaTela('premio'))),
+        // Só o topo tem prêmio.
+        Botao.texto('Prêmio da Escalada', aoTocar: () {
+          final topo = c.estado?.premios.where((p) => p['degrau'] == 16).firstOrNull;
+          topo == null ? avisar(context, 'Conecte à internet para ver o prêmio.') : abrir<void>(context, EditarTela('premio', item: topo));
+        }),
         vao,
         Botao.texto('Abrir a Escalada sozinha: ${c.escaladaSozinha ? 'sim' : 'não'}', marcado: c.escaladaSozinha, aoTocar: () => c.escolherEscaladaSozinha(!c.escaladaSozinha)),
         vao,
@@ -111,16 +115,6 @@ class ListaTela extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final e = Escopo.de(context).estado;
-    if (tipo == 'premio') {
-      return Tela(titulo: 'Prêmios da Escalada', filhos: [
-        if (e?.premios.isEmpty ?? true) const Texto('Conecte à internet para ver os prêmios.'),
-        for (final (i, p) in (e?.premios ?? []).indexed)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Botao.texto('${p['degrau'] == 16 ? 'Topo' : '${p['degrau']} degraus'}: ${p['texto']}', autofoco: i == 0, aoTocar: () => abrir<void>(context, EditarTela(tipo, item: p))),
-          ),
-      ]);
-    }
     final itens = e?.opcoes(tipo) ?? [];
     return Tela(titulo: tipo == 'desafio' ? 'Lista de desafios' : 'Lista de prendas', filhos: [
       Botao.texto('+ Adicionar', autofoco: true, cor: amarelo, texto: const Color(0xFF412402), aoTocar: () => abrir<void>(context, EditarTela(tipo))),
@@ -167,7 +161,7 @@ class _EditarTelaState extends State<EditarTela> {
     final desafio = widget.tipo == 'desafio';
     final premio = widget.tipo == 'premio';
     final id = widget.item?['id'] as String?;
-    return Tela(titulo: desafio ? 'Desafio' : premio ? 'Prêmio' : 'Prenda', filhos: [
+    return Tela(titulo: desafio ? 'Desafio' : premio ? 'Prêmio do topo' : 'Prenda', filhos: [
       // Dentro do campo, as setas do controle precisam sair dele.
       CallbackShortcuts(
         bindings: {
@@ -181,7 +175,7 @@ class _EditarTelaState extends State<EditarTela> {
           textInputAction: TextInputAction.done,
           style: const TextStyle(fontSize: 20, color: claro),
           decoration: InputDecoration(
-            hintText: desafio ? 'ex.: treinar amanhã' : premio ? 'ex.: café na cama' : 'ex.: lavar a louça',
+            hintText: desafio ? 'ex.: treinar amanhã' : premio ? 'ex.: escolher o restaurante' : 'ex.: lavar a louça',
             hintStyle: const TextStyle(color: apagado),
             filled: true, fillColor: cinza,
             focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Colors.white, width: 4)),

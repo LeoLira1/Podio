@@ -323,7 +323,7 @@ class _EscaladaTelaState extends State<EscaladaTela> with SingleTickerProviderSt
                   vao,
                   _Placar(e),
                   vao,
-                  _Premios(e),
+                  _Paradas(e),
                   const Texto('Deite o celular para ver em tela cheia.', tamanho: 14),
                 ]),
               ),
@@ -367,9 +367,9 @@ class _Placar extends StatelessWidget {
   ]);
 }
 
-/// O prêmio de cada acampamento e do topo, com quem já chegou.
-class _Premios extends StatelessWidget {
-  const _Premios(this.e);
+/// Os acampamentos e o prêmio do topo, com quem já chegou.
+class _Paradas extends StatelessWidget {
+  const _Paradas(this.e);
 
   final Escalada e;
 
@@ -385,7 +385,7 @@ class _Premios extends StatelessWidget {
           decoration: BoxDecoration(color: cinza, borderRadius: BorderRadius.circular(10)),
           child: Row(children: [
             SizedBox(width: 62, child: Text(n == degrausTopo ? 'Topo' : '$n', style: const TextStyle(fontSize: 18, color: amarelo))),
-            Expanded(child: Text(e.premio(n), style: const TextStyle(fontSize: 17, color: claro))),
+            Expanded(child: Text(n == degrausTopo ? e.premio(n) : 'Acampamento ${acampamentos.indexOf(n) + 1}', style: const TextStyle(fontSize: 17, color: claro))),
             ConstrainedBox(constraints: const BoxConstraints(maxWidth: 110), child: Text(juntar(quem), textAlign: TextAlign.right, style: const TextStyle(fontSize: 15, color: Color(0xFF9FE1CB)))),
           ]),
         );

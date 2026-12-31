@@ -166,7 +166,7 @@ class MotorEscalada extends ChangeNotifier {
     for (final p in b.estrelas) {
       estrelas[p] = (estrelas[p] ?? 0) + 1;
     }
-    final festa = b.calma ? const <String>[] : b.premio.isNotEmpty ? b.premio : b.vitoria != null ? vencedores(b.vitoria) : b.estrelas;
+    final festa = b.calma ? const <String>[] : b.premio.isNotEmpty ? b.premio : b.acampou.isNotEmpty ? b.acampou : b.vitoria != null ? vencedores(b.vitoria) : b.estrelas;
     for (final k in festa) {
       final p = ponto(_lugar(b.para[k]!, k, b.todos));
       _solta(b.vitoria != null ? 70 : 30, (_) => _confete(p.x, p.y - 50));
